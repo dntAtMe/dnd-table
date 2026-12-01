@@ -386,8 +386,9 @@ button.wiki-tag:hover {
 .wiki-secret {
   display: grid;
   gap: 8px;
-  padding: 12px 14px;
-  border: 1px dashed var(--gm);
+  padding: 13px 15px;
+  border: 1px solid rgb(122 168 199 / 0.28);
+  border-left: 3px solid var(--gm);
   border-radius: var(--radius-sm);
   background: var(--gm-bg);
 }
@@ -546,7 +547,7 @@ button.wiki-tag:hover {
 }
 
 .wiki-editor__secret textarea {
-  border-color: rgb(165 139 220 / 0.45);
+  border-color: rgb(122 168 199 / 0.45);
 }
 
 .wiki-editor__players {

@@ -294,7 +294,8 @@ kbd {
   position: fixed;
   inset: 0;
   z-index: 95;
-  background: rgb(0 0 0 / 0.45);
+  background: rgb(8 6 5 / 0.58);
+  backdrop-filter: blur(4px);
   animation: kb-fade 120ms ease-out;
 }
 
@@ -310,9 +311,9 @@ kbd {
   transform: translateX(-50%);
   overflow: hidden;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius);
-  box-shadow: 0 20px 48px rgb(0 0 0 / 0.6);
+  box-shadow: var(--shadow-lg);
 }
 
 .qs__input {
@@ -322,11 +323,12 @@ kbd {
   border-bottom: 1px solid var(--border);
   border-radius: 0;
   background: transparent;
-  font-size: 17px;
+  font-size: 16.5px;
 }
 
 .qs__input:focus {
   outline: none;
+  box-shadow: none;
 }
 
 .qs__list {
@@ -381,24 +383,6 @@ kbd {
 .qs__empty {
   padding: 14px 10px;
   color: var(--muted);
-}
-
-.topbar__search {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.topbar__search:hover {
-  background: var(--surface-2);
-  color: var(--text);
 }
 
 @media (max-width: 640px) {

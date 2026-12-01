@@ -1,11 +1,12 @@
-import type { CameraRect, User } from '@dnd/protocol';
+import type { CameraRect, CombatantView, User } from '@dnd/protocol';
 import { gridGeometry, pointToCell, type EntryRef, type TerrainId } from '@dnd/rules';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { DiceTray } from '../components/DiceTray';
-import { LogFeed } from '../components/LogFeed';
+import { LogFeed, type LogFilter } from '../components/LogFeed';
 import { DisplaysPanel, InviteCode, PartyList } from '../components/Panels';
 import { RollView } from '../components/RollView';
+import { ShortcutsModal } from '../components/ShortcutsModal';
 import { SecretDoorToggle, TerrainPicker } from '../components/map/MapEditorPanel';
 import { SceneEditCard } from '../components/map/SceneEditCard';
 import { MapToolbar, type ToolOption } from '../components/map/MapToolbar';
@@ -53,16 +54,23 @@ interface SectionProps {
   title: string;
   /** For a section that is the only one under a sidebar tab of the same name. */
   hideTitle?: boolean;
+  /** Optional control aligned on the right side of the section header. */
+  headerRight?: ReactNode;
   children: ReactNode;
   className?: string;
   /** Which mobile tab shows this section. */
   tab?: Tab;
 }
 
-function Section({ title, hideTitle = false, children, className = '', tab }: SectionProps) {
+function Section({ title, hideTitle = false, headerRight, children, className = '', tab }: SectionProps) {
   return (
     <section className={`panel ${className}`} data-tab={tab} aria-label={hideTitle ? title : undefined}>
-      {!hideTitle && <h2 className="panel__title">{title}</h2>}
+      {!hideTitle && (
+        <div className="panel__head">
+          <h2 className="panel__title">{title}</h2>
+          {headerRight}
+        </div>
+      )}
       {children}
     </section>
   );
@@ -72,10 +80,10 @@ function Section({ title, hideTitle = false, children, className = '', tab }: Se
 type Tab = 'map' | 'sheet' | 'combat' | 'handouts' | 'compendium' | 'wiki' | 'dice' | 'log' | 'party';
 
 const PLAYER_TOOLS: ToolOption[] = [
-  { tool: 'move', label: 'Move' },
-  { tool: 'ruler', label: 'Measure' },
-  { tool: 'ping', label: 'Ping' },
-  { tool: 'template', label: 'Area' },
+  { tool: 'move', label: 'Move', shortcut: 'V' },
+  { tool: 'ruler', label: 'Measure', shortcut: 'M' },
+  { tool: 'ping', label: 'Ping', shortcut: 'P' },
+  { tool: 'template', label: 'Area', shortcut: 'A' },
 ];
 const GM_TOOLS: ToolOption[] = [...PLAYER_TOOLS, { tool: 'reveal', label: 'Reveal' }, { tool: 'hide', label: 'Hide' }];
 const EDIT_TOOLS: ToolOption[] = [
@@ -86,20 +94,11 @@ const EDIT_TOOLS: ToolOption[] = [
   { tool: 'erase', label: 'Erase' },
 ];
 
-const TAB_LABELS: Record<Tab, string> = {
-  map: 'Map',
-  sheet: 'Sheet',
-  combat: 'Combat',
-  handouts: 'Handouts',
-  compendium: 'Compendium',
-  wiki: 'Wiki',
-  dice: 'Dice',
-  log: 'Log',
-  party: 'Party',
-};
 /** The GM sidebar's groups: what's in play, who's at the table, and sound. */
 type SideTab = 'scenes' | 'party' | 'sound';
 const SIDE_TABS: readonly SideTab[] = ['scenes', 'party', 'sound'];
+const PANEL_STATES = ['open', 'closed'] as const;
+type PanelState = (typeof PANEL_STATES)[number];
 
 /** Center views other than the map. */
 const CENTER_VIEWS = new Set<Tab>(['sheet', 'combat', 'handouts', 'compendium', 'wiki']);
@@ -129,17 +128,16 @@ export function Campaign({ user }: { user: User }) {
     [compendiumHistory],
   );
   const [searching, setSearching] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const toggleSearch = useCallback(() => setSearching((s) => !s), []);
   useQuickSearchShortcut(toggleSearch);
   const [toast, setToast] = useState<string>();
   const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null);
+  const [focusToken, setFocusToken] = useState<{ tokenId: string; seq: number } | null>(null);
+  const [fitSeq, setFitSeq] = useState(0);
   const [tool, setTool] = useState<MapTool>('move');
   /** GM: playing (tokens, fog brush, areas) or editing the scene (walls, doors, terrain, settings). */
   const [mapMode, setMapMode] = useState<'play' | 'edit'>('play');
-  const switchMapMode = (mode: 'play' | 'edit') => {
-    setMapMode(mode);
-    setTool(mode === 'edit' ? 'wall' : 'move');
-  };
   const [brush, setBrush] = useState(3);
   const [terrain, setTerrain] = useState<TerrainId>('floor');
   const [secretDoors, setSecretDoors] = useState(false);
@@ -149,6 +147,13 @@ export function Campaign({ user }: { user: User }) {
   const [levelingId, setLevelingId] = useState<string | null>(null);
   const [sheetId, setSheetId] = useState<string | null>(null);
   const [sideTab, setSideTab] = useStoredState<SideTab>('gm-side-tab', 'scenes', SIDE_TABS);
+  const [leftPrefGm, setLeftPrefGm] = useStoredState<PanelState>('rail-left-gm', 'open', PANEL_STATES);
+  const [leftPrefPlayer, setLeftPrefPlayer] = useStoredState<PanelState>('rail-left-player', 'closed', PANEL_STATES);
+  const [rightPref, setRightPref] = useStoredState<PanelState>('rail-right', 'open', PANEL_STATES);
+  const [logFilter, setLogFilter] = useState<LogFilter>('all');
+  const [unreadRightLog, setUnreadRightLog] = useState(false);
+  const lastLogIdRef = useRef<number | null>(null);
+
   const openSheet = useCallback((characterId: string) => {
     setSheetId(characterId);
     setTab('sheet');
@@ -159,6 +164,47 @@ export function Campaign({ user }: { user: User }) {
   const { hello, scene } = state;
   const isLive = Boolean(scene && scene.id === state.activeSceneId);
   const tableFollows = followTable && isLive;
+  const isGm = hello?.you.role === 'gm';
+
+  const leftOpen = isGm ? leftPrefGm === 'open' : leftPrefPlayer === 'open';
+  const setLeftOpen = useCallback(
+    (open: boolean) => {
+      const next: PanelState = open ? 'open' : 'closed';
+      if (isGm) setLeftPrefGm(next);
+      else setLeftPrefPlayer(next);
+    },
+    [isGm, setLeftPrefGm, setLeftPrefPlayer],
+  );
+  const rightOpen = rightPref === 'open';
+  const setRightOpen = useCallback(
+    (open: boolean) => {
+      setRightPref(open ? 'open' : 'closed');
+      if (open) setUnreadRightLog(false);
+    },
+    [setRightPref],
+  );
+
+  const switchMapMode = useCallback(
+    (mode: 'play' | 'edit') => {
+      setMapMode(mode);
+      setTool(mode === 'edit' ? 'wall' : 'move');
+      if (mode === 'edit') setLeftOpen(true);
+    },
+    [setLeftOpen],
+  );
+
+  // Subtle unread indicator on the right-rail button if new rolls/messages arrive while collapsed.
+  useEffect(() => {
+    const latestId = state.log.at(-1)?.id ?? null;
+    if (lastLogIdRef.current === null) {
+      lastLogIdRef.current = latestId;
+      return;
+    }
+    if (latestId !== null && latestId !== lastLogIdRef.current) {
+      lastLogIdRef.current = latestId;
+      if (!rightOpen) setUnreadRightLog(true);
+    }
+  }, [state.log, rightOpen]);
 
   // While "table follows me" is on, stream the GM's view to table screens (throttled).
   const cameraTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -183,8 +229,7 @@ export function Campaign({ user }: { user: User }) {
   useEffect(() => {
     if (tableFollows) sendCamera();
   }, [tableFollows, sendCamera]);
-  const isGm = hello?.you.role === 'gm';
-  /** GM: whose vision the map previews (null = the GM's own view). */
+
   /** GM: whose eyes the map shows ("player:<userId>" or "token:<tokenId>"), or null for the GM's own view. */
   const [previewKey, setPreviewKey] = useState<string | null>(null);
   const darkvisionOf = useMemo(() => sheetDarkvision(state.characters), [state.characters]);
@@ -237,6 +282,26 @@ export function Campaign({ user }: { user: User }) {
   const activeCombatant = combat?.combatants.find((c) => c.id === combat.activeId);
   const myTurn = Boolean(activeCombatant && !isGm && activeCombatant.ownerUserId === hello?.you.userId);
 
+  const tokenForCombatant = useCallback(
+    (c: CombatantView) =>
+      scene?.tokens.find((t) => (c.tokenId !== null && t.id === c.tokenId) || (c.characterId !== null && t.characterId === c.characterId)),
+    [scene?.tokens],
+  );
+  const activeToken = activeCombatant ? tokenForCombatant(activeCombatant) : undefined;
+
+  const focusOnCombatant = useCallback(
+    (c: CombatantView) => {
+      const tok = tokenForCombatant(c);
+      if (tok) {
+        setSelectedTokenId(tok.id);
+        setFocusToken((prev) => ({ tokenId: tok.id, seq: (prev?.seq ?? 0) + 1 }));
+      } else {
+        setTab('combat');
+      }
+    },
+    [tokenForCombatant],
+  );
+
   // Escape lets go of the selected token (closing its quick actions); for the GM, Delete/Backspace removes it.
   useEffect(() => {
     if (!selectedToken) return;
@@ -269,6 +334,64 @@ export function Campaign({ user }: { user: User }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [selectedTemplate, canEditTemplate, send]);
+
+  // Global low-friction keyboard shortcuts for desktop flow.
+  useEffect(() => {
+    if (!hello) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (searching || shortcutsOpen) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable]')) return;
+
+      if (e.key === '?') {
+        e.preventDefault();
+        setShortcutsOpen(true);
+        return;
+      }
+      if (e.key === '[') {
+        e.preventDefault();
+        setLeftOpen(!leftOpen);
+        return;
+      }
+      if (e.key === ']') {
+        e.preventDefault();
+        setRightOpen(!rightOpen);
+        return;
+      }
+      const tabKeys: Record<string, Tab> = { '1': 'map', '2': 'sheet', '3': 'combat', '4': 'handouts', '5': 'compendium' };
+      if (tabKeys[e.key]) {
+        e.preventDefault();
+        setTab(tabKeys[e.key]!);
+        return;
+      }
+      if (!CENTER_VIEWS.has(tab) && scene) {
+        const lower = e.key.toLowerCase();
+        if (lower === 'f') {
+          e.preventDefault();
+          setFitSeq((s) => s + 1);
+          return;
+        }
+        if (!editingScene) {
+          if (lower === 'v') {
+            e.preventDefault();
+            setTool('move');
+          } else if (lower === 'm') {
+            e.preventDefault();
+            setTool('ruler');
+          } else if (lower === 'p') {
+            e.preventDefault();
+            setTool('ping');
+          } else if (lower === 'a') {
+            e.preventDefault();
+            setTool('template');
+          }
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [hello, searching, shortcutsOpen, leftOpen, rightOpen, setLeftOpen, setRightOpen, tab, scene, editingScene]);
 
   /** Cell at the centre of what the GM is looking at, for dropping new tokens. */
   const viewCentreCell = () => {
@@ -320,22 +443,70 @@ export function Campaign({ user }: { user: User }) {
   if (!hello) return <div className="page-loading">{STATUS_TEXT[state.status]}</div>;
 
   const online = state.members.filter((m) => m.online).length;
+  const hasInitStrip = Boolean(combat && combat.combatants.length > 0);
+  const inCenter = CENTER_VIEWS.has(tab);
 
   return (
-    <div className={`campaign campaign--${isGm ? 'gm' : 'player'}`} data-active-tab={tab}>
+    <div
+      className={`campaign campaign--${isGm ? 'gm' : 'player'}`}
+      data-active-tab={tab}
+      data-left-open={leftOpen ? 'true' : 'false'}
+      data-right-open={rightOpen ? 'true' : 'false'}
+    >
       <header className="topbar">
-        <Link to="/" className="topbar__back" aria-label="All campaigns">
-          ←
-        </Link>
-        <h1 className="topbar__title">{hello.campaign.name}</h1>
-        <span className={`badge ${isGm ? 'badge--gm' : ''}`}>{isGm ? 'GM' : 'Player'}</span>
+        <div className="topbar__left">
+          <Link to="/" className="topbar__back" aria-label="All campaigns" title="All campaigns">
+            <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12.5 5 7.5 10l5 5" />
+            </svg>
+          </Link>
+          <h1 className="topbar__title">{hello.campaign.name}</h1>
+          <span className={`badge ${isGm ? 'badge--gm' : ''}`}>{isGm ? 'GM' : 'Player'}</span>
+        </div>
+
+        <nav className="topbar__nav" role="tablist" aria-label="Main view">
+          <button type="button" role="tab" aria-selected={!inCenter} className={!inCenter ? 'is-active' : ''} onClick={() => setTab('map')}>
+            Map
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'sheet'} className={tab === 'sheet' ? 'is-active' : ''} onClick={() => setTab('sheet')}>
+            {isGm ? 'Characters' : 'Character'}
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'combat'} className={tab === 'combat' ? 'is-active' : ''} onClick={() => setTab('combat')}>
+            Combat
+            {combat && <span className="center-switch__live" aria-label="in progress" />}
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'handouts'} className={tab === 'handouts' ? 'is-active' : ''} onClick={() => setTab('handouts')}>
+            Handouts
+            {unreadHandouts > 0 && <span className="center-switch__unread" aria-label={`${unreadHandouts} unread`}>{unreadHandouts}</span>}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'compendium' || tab === 'wiki'}
+            className={tab === 'compendium' || tab === 'wiki' ? 'is-active' : ''}
+            onClick={() => setTab(tab === 'wiki' ? 'wiki' : 'compendium')}
+          >
+            Compendium
+            {unreadWiki > 0 && <span className="center-switch__unread" aria-label={`${unreadWiki} new wiki pages`}>{unreadWiki}</span>}
+          </button>
+        </nav>
+
         <div className="topbar__right">
-          <button type="button" className="topbar__search" onClick={() => setSearching(true)} aria-label="Search the compendium" title="Search the compendium (Ctrl/⌘ K)">
-            <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+          <button
+            type="button"
+            className="topbar__search"
+            onClick={() => setSearching(true)}
+            aria-label="Search the compendium"
+            title="Search the compendium (Ctrl/⌘ K)"
+          >
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
               <circle cx="8.5" cy="8.5" r="5.5" />
               <path d="m13 13 4.5 4.5" />
             </svg>
+            <span className="topbar__search-text">Search</span>
+            <kbd className="topbar__kbd">⌘K</kbd>
           </button>
+
           <AudioControl
             audio={state.audio}
             prefs={audioPrefs}
@@ -343,7 +514,55 @@ export function Campaign({ user }: { user: User }) {
             unlock={ambient.unlock}
             label={isGm ? 'Also play table audio on this device' : 'Play table audio on this device'}
           />
-          <span className={`status status--${state.status}`}>{STATUS_TEXT[state.status]}</span>
+
+          <button
+            type="button"
+            className="topbar__icon-btn topbar__desktop-only"
+            onClick={() => setShortcutsOpen(true)}
+            aria-label="Keyboard shortcuts"
+            title="Keyboard shortcuts (?)"
+          >
+            <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="10" cy="10" r="7.5" />
+              <path d="M8.2 7.8a2 2 0 0 1 3.7 1c0 1.3-1.9 1.6-1.9 2.9" />
+              <circle cx="10" cy="14.3" r="0.7" fill="currentColor" stroke="none" />
+            </svg>
+          </button>
+
+          <div className="topbar__rails topbar__desktop-only" role="group" aria-label="Toggle sidebars">
+            <button
+              type="button"
+              className={`topbar__icon-btn${leftOpen ? ' is-active' : ''}`}
+              onClick={() => setLeftOpen(!leftOpen)}
+              aria-pressed={leftOpen}
+              aria-label={isGm ? 'Toggle left sidebar' : 'Toggle party sidebar'}
+              title={isGm ? 'Toggle Scenes / Party / Sound ([)' : `Toggle Party (${online} online) ([)`}
+            >
+              <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="2.5" y="3.5" width="15" height="13" rx="2" />
+                <path d="M7.5 3.5v13" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className={`topbar__icon-btn${rightOpen ? ' is-active' : ''}`}
+              onClick={() => setRightOpen(!rightOpen)}
+              aria-pressed={rightOpen}
+              aria-label="Toggle dice and log sidebar"
+              title="Toggle Dice & Log (])"
+            >
+              <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="2.5" y="3.5" width="15" height="13" rx="2" />
+                <path d="M12.5 3.5v13" />
+              </svg>
+              {unreadRightLog && !rightOpen && <span className="topbar__dot" aria-label="New log activity" />}
+            </button>
+          </div>
+
+          <span className={`status status--${state.status}`}>
+            <span className="status__dot" aria-hidden="true" />
+            {STATUS_TEXT[state.status]}
+          </span>
           <span className="muted topbar__user">{user.displayName}</span>
         </div>
       </header>
@@ -397,32 +616,6 @@ export function Campaign({ user }: { user: User }) {
         </aside>
 
         <div className="campaign__center">
-        <div className="center-switch" role="tablist" aria-label="Main view">
-          <button type="button" role="tab" aria-selected={!CENTER_VIEWS.has(tab)} className={!CENTER_VIEWS.has(tab) ? 'is-active' : ''} onClick={() => setTab('map')}>
-            Map
-          </button>
-          <button type="button" role="tab" aria-selected={tab === 'sheet'} className={tab === 'sheet' ? 'is-active' : ''} onClick={() => setTab('sheet')}>
-            {isGm ? 'Characters' : 'Character'}
-          </button>
-          <button type="button" role="tab" aria-selected={tab === 'combat'} className={tab === 'combat' ? 'is-active' : ''} onClick={() => setTab('combat')}>
-            Combat
-            {combat && <span className="center-switch__live" aria-label="in progress" />}
-          </button>
-          <button type="button" role="tab" aria-selected={tab === 'handouts'} className={tab === 'handouts' ? 'is-active' : ''} onClick={() => setTab('handouts')}>
-            Handouts
-            {unreadHandouts > 0 && <span className="center-switch__unread" aria-label={`${unreadHandouts} unread`}>{unreadHandouts}</span>}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'compendium' || tab === 'wiki'}
-            className={tab === 'compendium' || tab === 'wiki' ? 'is-active' : ''}
-            onClick={() => setTab(tab === 'wiki' ? 'wiki' : 'compendium')}
-          >
-            Compendium
-            {unreadWiki > 0 && <span className="center-switch__unread" aria-label={`${unreadWiki} new wiki pages`}>{unreadWiki}</span>}
-          </button>
-        </div>
         <main className="campaign__map" data-tab="map">
           {scene ? (
             <MapView
@@ -447,6 +640,14 @@ export function Campaign({ user }: { user: User }) {
               selectedTemplateId={selectedTemplateId}
               onSelectTemplate={setSelectedTemplateId}
               onTemplate={send}
+              bottomInset={hasInitStrip ? 68 : 0}
+              focusToken={focusToken}
+              fitSeq={fitSeq}
+              onCenterActive={
+                activeToken
+                  ? () => setFocusToken((prev) => ({ tokenId: activeToken.id, seq: (prev?.seq ?? 0) + 1 }))
+                  : undefined
+              }
               tokenPopup={(token) => (
                 <TokenActions
                   token={token}
@@ -524,11 +725,12 @@ export function Campaign({ user }: { user: User }) {
           ) : (
             <MapEmpty isGm={isGm} />
           )}
-          {combat && combat.combatants.length > 0 && (
+          {hasInitStrip && combat && (
             <div className="map-initiative">
               <InitiativeStrip
                 combat={combat}
                 onOpen={() => setTab('combat')}
+                onSelectCombatant={focusOnCombatant}
                 action={
                   isGm || myTurn ? (
                     <button type="button" className="btn btn--sm btn--primary" onClick={() => send({ type: 'combat:turn', dir: 'next' })}>
@@ -614,8 +816,28 @@ export function Campaign({ user }: { user: User }) {
             </div>
           </Section>
 
-          <Section title="Log" className="campaign__log" tab="log">
-            <LogFeed log={state.log} myUserId={hello.you.userId} isGm={isGm} onSend={send} />
+          <Section
+            title="Log"
+            className="campaign__log"
+            tab="log"
+            headerRight={
+              <div className="log-filter" role="tablist" aria-label="Filter log">
+                {(['all', 'roll', 'chat'] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    role="tab"
+                    aria-selected={logFilter === f}
+                    className={logFilter === f ? 'is-active' : ''}
+                    onClick={() => setLogFilter(f)}
+                  >
+                    {f === 'all' ? 'All' : f === 'roll' ? 'Rolls' : 'Chat'}
+                  </button>
+                ))}
+              </div>
+            }
+          >
+            <LogFeed log={state.log} myUserId={hello.you.userId} isGm={isGm} filter={logFilter} onSend={send} />
           </Section>
         </div>
       </div>
@@ -623,21 +845,26 @@ export function Campaign({ user }: { user: User }) {
 
       <nav className="tabbar" aria-label="Sections">
         {(['map', 'sheet', 'dice', 'log', 'party'] as const).map((t) => {
-          // The second tab holds the sheet, combat, handouts and compendium: it's named after the one
-          // showing, or leads to the fight while one is running.
-          const inCenter = CENTER_VIEWS.has(tab);
-          const center: Tab = inCenter ? (tab === 'wiki' ? 'compendium' : tab) : combat ? 'combat' : 'sheet';
-          const label = t === 'party' && isGm ? 'Manage' : t === 'sheet' ? TAB_LABELS[center] : TAB_LABELS[t];
+          const active = tab === t || (t === 'sheet' && inCenter);
+          const label = t === 'party' && isGm ? 'Manage' : t === 'sheet' ? (isGm ? 'Play' : 'Sheet') : t[0]!.toUpperCase() + t.slice(1);
+          const targetTab = t === 'sheet' ? (inCenter ? tab : 'sheet') : t;
           return (
             <button
               key={t}
               type="button"
-              className={tab === t || (t === 'sheet' && inCenter) ? 'is-active' : ''}
-              onClick={() => setTab(t === 'sheet' ? (inCenter ? tab : center) : t)}
+              className={active ? 'is-active' : ''}
+              onClick={() => setTab(targetTab)}
             >
-              {label}
-              {t === 'sheet' && combat && center !== 'combat' && <span className="center-switch__live" aria-label="combat in progress" />}
-              {t === 'sheet' && (unreadHandouts > 0 || unreadWiki > 0) && <span className="tabbar__dot" aria-label="unread handouts or wiki pages" />}
+              <span className="tabbar__icon">
+                <TabIcon tab={t} />
+                {t === 'sheet' &&
+                  (combat ? (
+                    <span className="tabbar__live" aria-label="combat in progress" />
+                  ) : unreadHandouts > 0 || unreadWiki > 0 ? (
+                    <span className="tabbar__dot" aria-label="unread handouts or wiki pages" />
+                  ) : null)}
+              </span>
+              <span className="tabbar__label">{label}</span>
             </button>
           );
         })}
@@ -647,6 +874,7 @@ export function Campaign({ user }: { user: User }) {
 
       <PopupLayer onShow={showInCompendium} />
       {searching && <QuickSearch onClose={() => setSearching(false)} />}
+      {shortcutsOpen && <ShortcutsModal isGm={isGm} onClose={() => setShortcutsOpen(false)} />}
 
       {playerShowcase && <ShowcaseOverlay showcase={playerShowcase} onClose={closePlayerShowcase} />}
 
@@ -678,6 +906,43 @@ export function Campaign({ user }: { user: User }) {
         </div>
       )}
     </div>
+  );
+}
+
+function TabIcon({ tab }: { tab: 'map' | 'sheet' | 'dice' | 'log' | 'party' }) {
+  const icons: Record<typeof tab, ReactNode> = {
+    map: (
+      <>
+        <path d="M3 6 7.5 4l5 2L17 4v10l-4.5 2-5-2L3 16z" />
+        <path d="M7.5 4v10M12.5 6v10" />
+      </>
+    ),
+    sheet: (
+      <>
+        <rect x="4" y="3" width="12" height="14" rx="2" />
+        <path d="M7.5 7.5h5M7.5 10.5h5M7.5 13.5h3" />
+      </>
+    ),
+    dice: (
+      <>
+        <path d="M10 2.5 17 6.5v7L10 17.5 3 13.5v-7z" />
+        <path d="M10 2.5v15M3 6.5l14 7M17 6.5l-14 7" opacity="0.45" />
+      </>
+    ),
+    log: <path d="M4 5.5A2 2 0 0 1 6 3.5h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H8.5L5 17v-2.5H6a2 2 0 0 1-2-2z" />,
+    party: (
+      <>
+        <circle cx="8" cy="7.5" r="2.5" />
+        <path d="M3.5 15.5a4.5 4.5 0 0 1 9 0" />
+        <circle cx="14" cy="8.5" r="2" />
+        <path d="M13 15.5a3.5 3.5 0 0 1 3.8-3" />
+      </>
+    ),
+  };
+  return (
+    <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {icons[tab]}
+    </svg>
   );
 }
 

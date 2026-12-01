@@ -117,12 +117,13 @@
   display: grid;
   gap: 8px;
   padding: 10px 12px;
-  background: color-mix(in srgb, var(--surface) 95%, transparent);
-  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border-strong);
   border-left: 4px solid var(--tpl, var(--accent));
   border-radius: var(--radius);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.3);
-  font-size: 14px;
+  box-shadow: var(--shadow-md);
+  font-size: 13.5px;
 }
 
 .campaign__map:has(.map-initiative) .template-card {

@@ -70,6 +70,14 @@ export interface MapViewProps {
   visionPreview?: VisionPreview | null;
   /** Quick actions shown next to the selected token (hidden while it's dragged). */
   tokenPopup?: (token: Token) => ReactNode;
+  /** Extra space reserved at the bottom (e.g. for the initiative strip) so token popups stay clear of it. */
+  bottomInset?: number;
+  /** Incrementing seq pans the camera to centre on the given token. */
+  focusToken?: { tokenId: string; seq: number } | null;
+  /** Incrementing number fits the map to the viewport. */
+  fitSeq?: number;
+  /** Optional "centre on active combatant" button in the zoom cluster. */
+  onCenterActive?: () => void;
 }
 
 /** Pointer travel (px) before a press on a token becomes a drag rather than a click. */
@@ -150,9 +158,26 @@ const POPUP_GAP = 10;
 
 /**
  * Holds a popup beside a token (on screen, in px): to its right, or to its left when there's no
- * room, kept inside the map. Phones show it as a sheet along the bottom instead (see CSS).
+ * room, kept inside the map and above any bottom overlay (like the initiative strip).
+ * Phones show it as a sheet along the bottom instead (see CSS).
  */
-function TokenPopupAnchor({ x, y, side, width, height, children }: { x: number; y: number; side: number; width: number; height: number; children: ReactNode }) {
+function TokenPopupAnchor({
+  x,
+  y,
+  side,
+  width,
+  height,
+  bottomInset = 0,
+  children,
+}: {
+  x: number;
+  y: number;
+  side: number;
+  width: number;
+  height: number;
+  bottomInset?: number;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
@@ -164,10 +189,16 @@ function TokenPopupAnchor({ x, y, side, width, height, children }: { x: number; 
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  const usableH = Math.max(220, height - bottomInset - POPUP_GAP * 2);
   const right = x + side + POPUP_GAP;
   const left = right + box.w <= width - POPUP_GAP ? right : Math.max(POPUP_GAP, x - POPUP_GAP - box.w);
-  const top = Math.max(POPUP_GAP, Math.min(y, height - box.h - POPUP_GAP));
-  const style = { '--popup-x': `${left}px`, '--popup-y': `${top}px` } as CSSProperties;
+  const maxTop = Math.max(POPUP_GAP, height - bottomInset - box.h - POPUP_GAP);
+  const top = Math.max(POPUP_GAP, Math.min(y, maxTop));
+  const style = {
+    '--popup-x': `${left}px`,
+    '--popup-y': `${top}px`,
+    '--popup-max-h': `${Math.min(580, usableH)}px`,
+  } as CSSProperties;
   return (
     <div ref={ref} className="token-popup" style={style} data-measured={box.w > 0 || undefined}>
       {children}
@@ -247,6 +278,10 @@ export function MapView({
   children,
   visionPreview,
   tokenPopup,
+  bottomInset = 0,
+  focusToken,
+  fitSeq = 0,
+  onCenterActive,
 }: MapViewProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -358,6 +393,28 @@ export function MapView({
   useEffect(() => {
     if (cam && size && onViewChange) onViewChange(visibleRect(cam, size.width, size.height));
   }, [cam, size, onViewChange]);
+
+  // Keyboard 'F' refits the entire map cleanly.
+  const lastFitSeq = useRef(fitSeq);
+  useEffect(() => {
+    if (fitSeq === lastFitSeq.current) return;
+    lastFitSeq.current = fitSeq;
+    if (size) setCam(fitRect(fullMap, size.width, size.height, 24));
+  }, [fitSeq, size, fullMap.x, fullMap.y, fullMap.w, fullMap.h]);
+
+  // Clicking a combatant in the initiative strip or "Center on active turn" pans smoothly to that token.
+  const lastFocusSeq = useRef(0);
+  useEffect(() => {
+    if (!focusToken || focusToken.seq === lastFocusSeq.current || !size || !camRef.current) return;
+    const t = scene.tokens.find((tok) => tok.id === focusToken.tokenId);
+    if (!t) return;
+    lastFocusSeq.current = focusToken.seq;
+    const cur = camRef.current;
+    const cx = geo.originX + (t.col + t.size / 2) * grid.size;
+    const cy = geo.originY + (t.row + t.size / 2) * grid.size;
+    const targetK = Math.max(cur.k, Math.min(1.15, (Math.min(size.width, size.height) * 0.14) / Math.max(1, t.size * grid.size)));
+    setCam({ k: targetK, x: size.width / 2 - cx * targetK, y: size.height / 2 - cy * targetK });
+  }, [focusToken, size, scene.tokens, geo.originX, geo.originY, grid.size]);
 
   // Wheel / trackpad zoom. Needs a non-passive listener to stop the page from scrolling.
   useEffect(() => {
@@ -922,26 +979,36 @@ export function MapView({
           side={popupToken.size * grid.size * cam.k}
           width={size.width}
           height={size.height}
+          bottomInset={bottomInset}
         >
           {tokenPopup!(popupToken)}
         </TokenPopupAnchor>
       )}
       {interactive && (
         <div className="map__zoom">
-          <button type="button" onClick={() => zoomBy(1.25)} aria-label="Zoom in">
+          <button type="button" onClick={() => zoomBy(1.25)} aria-label="Zoom in" title="Zoom in">
             +
           </button>
-          <button type="button" onClick={() => zoomBy(0.8)} aria-label="Zoom out">
+          <button type="button" onClick={() => zoomBy(0.8)} aria-label="Zoom out" title="Zoom out">
             −
           </button>
           <button
             type="button"
             onClick={() => size && setCam(fitRect(fullMap, size.width, size.height, 24))}
             aria-label="Fit map"
-            title="Fit map"
+            title="Fit map (F)"
           >
             ⤢
           </button>
+          {onCenterActive && (
+            <button type="button" onClick={onCenterActive} aria-label="Center on active turn" title="Center on active turn">
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+                <circle cx="10" cy="10" r="5" />
+                <circle cx="10" cy="10" r="1.5" fill="currentColor" stroke="none" />
+                <path d="M10 2v2.5M10 15.5V18M2 10h2.5M15.5 10H18" />
+              </svg>
+            </button>
+          )}
         </div>
       )}
     </div>

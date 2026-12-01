@@ -17,7 +17,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from 'playwrig
 import WebSocket from 'ws';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const outDir = path.join(root, 'docs/screenshots');
+const outDir = process.env.OUT_DIR ? path.resolve(process.env.OUT_DIR) : path.join(root, 'docs/screenshots');
 const PORT = 3217;
 const base = `http://127.0.0.1:${PORT}`;
 const PASSWORD = 'demo-password';
@@ -465,7 +465,7 @@ async function main() {
     console.log('Seeding a demo campaign…');
     const demo = await seed();
     console.log('Taking screenshots…');
-    browser = await chromium.launch();
+    browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : undefined);
     await capture(browser, demo);
   } finally {
     await browser?.close();

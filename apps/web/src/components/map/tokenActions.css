@@ -5,18 +5,19 @@
   left: var(--popup-x, 0);
   top: var(--popup-y, 0);
   z-index: 6;
-  width: min(330px, calc(100% - 20px));
-  max-height: min(640px, calc(100% - 20px));
+  width: min(324px, calc(100% - 20px));
+  max-height: var(--popup-max-h, min(560px, calc(100% - 20px)));
   overflow: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
   user-select: text;
   -webkit-user-select: text;
-  background: color-mix(in srgb, var(--surface) 97%, transparent);
-  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius);
-  box-shadow: 0 10px 28px rgb(0 0 0 / 0.4);
-  font-size: 14px;
+  box-shadow: var(--shadow-lg);
+  font-size: 13.5px;
 }
 
 /* Placed once its size is known, so it never flashes at the wrong spot. */
@@ -28,8 +29,7 @@
   display: grid;
   gap: 8px;
   padding: 0 12px 12px;
-  border-top: 4px solid var(--token-color, var(--accent));
-  border-radius: var(--radius);
+  border-top: 3px solid var(--token-color, var(--accent));
 }
 
 .token-actions__head {
@@ -40,17 +40,19 @@
   align-items: center;
   gap: 8px;
   margin: 0 -12px;
-  padding: 10px 12px 6px;
+  padding: 9px 10px 8px 12px;
   border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  background: color-mix(in srgb, var(--bg-elevated) 95%, transparent);
+  backdrop-filter: blur(8px);
 }
 
 .token-actions__dot {
   flex: none;
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   background: var(--token-color, var(--accent));
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.14);
 }
 
 .token-actions__title {
@@ -63,7 +65,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 15px;
+  font-size: 14.5px;
+  font-weight: 650;
 }
 
 .token-actions__sub {
@@ -76,13 +79,18 @@
 
 .token-actions__close {
   flex: none;
-  width: 30px;
-  height: 30px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs);
   background: none;
   color: var(--muted);
   cursor: pointer;
+  transition:
+    background-color 0.12s,
+    color 0.12s;
 }
 
 .token-actions__close:hover {
@@ -99,6 +107,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 14px;
+  padding: 2px 0;
 }
 
 .token-actions__stat,
@@ -106,11 +115,12 @@
   display: inline-flex;
   align-items: baseline;
   gap: 5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .token-actions__hp {
   flex-wrap: wrap;
-  min-width: 110px;
+  min-width: 108px;
 }
 
 .token-actions__temp {
@@ -122,14 +132,16 @@
   flex-basis: 100%;
   height: 5px;
   overflow: hidden;
-  border-radius: 3px;
+  border-radius: 999px;
   background: var(--surface-3);
 }
 
 .token-actions__bar > span {
   display: block;
   height: 100%;
+  border-radius: 999px;
   background: var(--success);
+  transition: width 0.25s ease;
 }
 
 .token-actions__hp--bloodied .token-actions__bar > span {
@@ -145,24 +157,26 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 8px;
-  border: 1px solid var(--accent);
+  padding: 6px 8px 6px 10px;
+  border: 1px solid rgb(223 167 67 / 0.45);
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: var(--accent-soft);
+  font-size: 13px;
   font-weight: 600;
 }
 
 .token-actions__hp-form {
   display: flex;
-  gap: 6px;
+  gap: 5px;
 }
 
 .token-actions__hp-form input {
   width: 0;
   flex: 1;
   min-width: 56px;
-  min-height: 32px;
+  min-height: 31px;
   padding: 4px 8px;
+  font-size: 13px;
 }
 
 .token-actions__conditions {
@@ -192,9 +206,9 @@
 }
 
 .token-actions__panes button {
-  min-height: 30px;
+  min-height: 28px;
   padding: 2px 6px;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .token-actions__body {

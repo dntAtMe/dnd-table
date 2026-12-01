@@ -219,14 +219,17 @@ input[type='range'].volume {
   position: relative;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--faint);
+  color: var(--muted);
   cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
 }
 
 .audio-control__button:hover {
@@ -240,12 +243,13 @@ input[type='range'].volume {
 
 .audio-control__dot {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 5px;
+  right: 5px;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--success);
+  box-shadow: 0 0 0 2px var(--bg-elevated);
 }
 
 .audio-control__panel {
@@ -257,10 +261,10 @@ input[type='range'].volume {
   display: grid;
   gap: 10px;
   padding: 12px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 10px 30px rgb(0 0 0 / 0.4);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
 }
 
 .audio-control__volume {

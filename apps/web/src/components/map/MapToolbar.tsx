@@ -43,6 +43,8 @@ const ICONS: Record<string, ReactNode> = {
 export interface ToolOption {
   tool: MapTool;
   label: string;
+  /** Optional single-key shortcut shown in tooltip. */
+  shortcut?: string;
   /** Starts a new group of tools, with a separator before it. */
   group?: boolean;
 }
@@ -72,7 +74,7 @@ export function MapToolbar({ tools, tool, onTool, brush, onBrush, lead, children
             className={`tool${tool === t.tool ? ' is-active' : ''}`}
             onClick={() => onTool(t.tool)}
             aria-pressed={tool === t.tool}
-            title={t.label}
+            title={t.shortcut ? `${t.label} (${t.shortcut})` : t.label}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               {ICONS[t.tool]}

@@ -71,21 +71,22 @@
 .init-strip {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   max-width: 100%;
-  padding: 4px;
-  background: rgb(21 18 15 / 0.88);
-  border: 1px solid var(--border);
+  padding: 4px 5px;
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius);
-  backdrop-filter: blur(6px);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-md);
 }
 
 .init-strip__open {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  padding: 2px 6px;
+  padding: 2px 4px;
   border: 0;
   background: none;
   color: inherit;
@@ -98,10 +99,26 @@ div.init-strip__open {
   cursor: default;
 }
 
+.init-strip__round-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.12s;
+}
+
+.init-strip__round-btn:hover {
+  background: var(--surface-3);
+}
+
 .init-strip__round {
   flex: none;
   font-size: 11px;
-  font-weight: 650;
+  font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--accent);
@@ -122,16 +139,45 @@ div.init-strip__open {
   align-items: center;
   gap: 6px;
   flex: none;
-  padding: 3px 9px;
+  padding: 3px 10px;
   border-radius: 999px;
   background: var(--surface-2);
+  border: 1px solid var(--border);
   font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s,
+    color 0.12s;
+}
+
+.init-strip__item:has(.init-strip__pill) {
+  padding: 0;
+}
+
+.init-strip__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.init-strip__item:not(.is-active):has(.init-strip__pill):hover {
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+  color: var(--text);
 }
 
 .init-strip__item.is-active {
-  background: var(--accent);
+  background: linear-gradient(180deg, var(--accent-strong), var(--accent));
+  border-color: rgb(255 232 186 / 0.35);
   color: var(--accent-ink);
   font-weight: 650;
 }
@@ -167,21 +213,21 @@ div.init-strip__open {
 }
 
 .init-strip--lg {
-  padding: 8px;
+  padding: 8px 10px;
   gap: 12px;
 }
 
 .init-strip--lg .init-strip__round {
-  font-size: 15px;
+  font-size: 14px;
 }
 
 .init-strip--lg .init-strip__item {
   padding: 6px 16px;
-  font-size: 20px;
+  font-size: 19px;
 }
 
 .init-strip--lg .init-strip__status {
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 /* ---------- combat panel ---------- */

@@ -233,15 +233,17 @@ export function Table() {
         <h2>Recent rolls</h2>
         <ol>
           {recent.map((e) => (
-            <li key={e.id}>
-              <span className="table__log-name">{e.author.name}</span>
-              {e.kind === 'roll' ? (
-                <>
+            <li key={e.id} className={e.kind === 'roll' && e.roll.natural ? `is-${e.roll.natural}` : ''}>
+              <div className="table__log-main">
+                <span className="table__log-name">{e.author.name}</span>
+                {e.kind === 'roll' ? (
                   <span className="table__log-label">{e.label ?? e.roll.expression}</span>
-                  <span className={`table__log-total${e.roll.natural ? ` is-${e.roll.natural}` : ''}`}>{e.roll.total}</span>
-                </>
-              ) : (
-                <span className="table__log-text">{e.text}</span>
+                ) : (
+                  <span className="table__log-text">{e.text}</span>
+                )}
+              </div>
+              {e.kind === 'roll' && (
+                <span className={`table__log-total${e.roll.natural ? ` is-${e.roll.natural}` : ''}`}>{e.roll.total}</span>
               )}
             </li>
           ))}

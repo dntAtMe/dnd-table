@@ -51,6 +51,7 @@ export function DiceTray({ isGm, disabled, onRoll }: Props) {
   const [label, setLabel] = useState('');
   const [custom, setCustom] = useState('');
   const [visibility, setVisibility] = useState<Visibility>('public');
+  const [showExtras, setShowExtras] = useState(false);
 
   const advantageApplies = (pool[20] ?? 0) <= 1 && Object.entries(pool).every(([s, n]) => s === '20' || !n);
   const effectiveMode = advantageApplies ? mode : 'normal';
@@ -89,6 +90,7 @@ export function DiceTray({ isGm, disabled, onRoll }: Props) {
   };
 
   const isEmpty = !Object.values(pool).some(Boolean) && !modifier && !custom && !label;
+  const extrasOpen = showExtras || Boolean(label || custom || customError);
 
   return (
     <form className="tray" onSubmit={submit}>
@@ -104,6 +106,7 @@ export function DiceTray({ isGm, disabled, onRoll }: Props) {
               setPool((p) => ({ ...p, [sides]: Math.max(0, (p[sides] ?? 0) - 1) }));
             }}
             aria-label={`Add a d${sides}`}
+            title={`Add d${sides} (right-click to remove)`}
           >
             <DieIcon sides={sides} />
             <span className="die-btn__label">d{sides}</span>
@@ -112,8 +115,8 @@ export function DiceTray({ isGm, disabled, onRoll }: Props) {
         ))}
       </div>
 
-      <div className="tray__row">
-        <div className="stepper" role="group" aria-label="Modifier">
+      <div className="tray__row tray__controls">
+        <div className="stepper stepper--sm" role="group" aria-label="Modifier">
           <button type="button" onClick={() => setModifier((m) => m - 1)} aria-label="Decrease modifier">
             −
           </button>
@@ -122,7 +125,7 @@ export function DiceTray({ isGm, disabled, onRoll }: Props) {
             +
           </button>
         </div>
-        <div className="segmented" role="radiogroup" aria-label="Advantage">
+        <div className="segmented segmented--sm" role="radiogroup" aria-label="Advantage">
           {(['disadvantage', 'normal', 'advantage'] as const).map((m) => (
             <button
               key={m}
@@ -133,46 +136,62 @@ export function DiceTray({ isGm, disabled, onRoll }: Props) {
               disabled={!advantageApplies}
               onClick={() => setMode(m)}
             >
-              {m === 'normal' ? 'Normal' : m === 'advantage' ? 'Adv' : 'Dis'}
+              {m === 'normal' ? 'Norm' : m === 'advantage' ? 'Adv' : 'Dis'}
             </button>
           ))}
         </div>
-      </div>
-
-      <div className="tray__row">
-        <input
-          className="tray__label"
-          value={label}
-          onChange={(e) => setLabel(e.target.value)}
-          placeholder="What for? (e.g. Stealth)"
-          maxLength={80}
-          aria-label="Roll label"
-        />
-        <input
-          className={`tray__custom${customError ? ' is-invalid' : ''}`}
-          value={custom}
-          onChange={(e) => setCustom(e.target.value)}
-          placeholder="or type: 4d6dl1"
-          maxLength={200}
-          aria-label="Custom formula"
-          aria-invalid={Boolean(customError)}
-          title={customError}
-        />
-      </div>
-      {customError && <p className="tray__error">{customError}</p>}
-
-      <div className="tray__row">
         <button
           type="button"
-          className={`toggle${visibility === 'gm' ? ' toggle--on' : ''}`}
+          className={`icon-btn tray__more${extrasOpen ? ' is-active' : ''}`}
+          onClick={() => setShowExtras((s) => !s)}
+          aria-expanded={extrasOpen}
+          aria-label="Label and custom formula"
+          title="Label & custom formula"
+        >
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+            <path d="M3 6h14M6 10h8M8 14h4" />
+          </svg>
+        </button>
+      </div>
+
+      {extrasOpen && (
+        <div className="tray__extras">
+          <div className="tray__row">
+            <input
+              className="tray__label"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder="Label (e.g. Stealth)"
+              maxLength={80}
+              aria-label="Roll label"
+            />
+            <input
+              className={`tray__custom${customError ? ' is-invalid' : ''}`}
+              value={custom}
+              onChange={(e) => setCustom(e.target.value)}
+              placeholder="e.g. 4d6dl1"
+              maxLength={200}
+              aria-label="Custom formula"
+              aria-invalid={Boolean(customError)}
+              title={customError}
+            />
+          </div>
+          {customError && <p className="tray__error">{customError}</p>}
+        </div>
+      )}
+
+      <div className="tray__row tray__actions">
+        <button
+          type="button"
+          className={`toggle toggle--sm${visibility === 'gm' ? ' toggle--on' : ''}`}
           onClick={() => setVisibility((v) => (v === 'gm' ? 'public' : 'gm'))}
           aria-pressed={visibility === 'gm'}
           title={isGm ? 'Only you will see the result' : 'Only you and the GM will see the result'}
         >
-          {isGm ? 'Hidden roll' : 'To GM only'}
+          {isGm ? 'Hidden' : 'To GM'}
         </button>
         {!isEmpty && (
-          <button type="button" className="btn btn--ghost" onClick={reset}>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={reset} aria-label="Clear dice">
             Clear
           </button>
         )}
