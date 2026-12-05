@@ -1,6 +1,7 @@
 import { HANDOUT_TEXT_MAX, type ClientMessage, type HandoutAudience, type HandoutView, type Member, type Showcase } from '@dnd/protocol';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { errorMessage } from '../../lib/api';
+import { useI18n, type Locale, type MessageKey } from '../../lib/i18n';
 import { IMAGE_ACCEPT, uploadFile } from '../../lib/uploads';
 import { HandoutText } from './HandoutText';
 import './handouts.css';
@@ -23,40 +24,43 @@ export function HandoutsPanel(props: HandoutsPanelProps) {
   return props.isGm ? <HandoutDesk {...props} /> : <HandoutJournal handouts={props.handouts} active={props.active} send={props.send} />;
 }
 
-function formatDate(iso: string | null): string {
+function formatDate(iso: string | null, locale: Locale): string {
   if (!iso) return '';
   const d = new Date(iso);
+  const loc = locale === 'pl' ? 'pl-PL' : undefined;
   const sameDay = d.toDateString() === new Date().toDateString();
-  return sameDay ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString();
+  return sameDay ? d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString(loc);
 }
 
-function audienceLabel(h: HandoutView, players: Member[]): string {
-  if (h.audience === 'all') return 'Everyone';
+function audienceLabel(h: HandoutView, players: Member[], t: (key: MessageKey) => string): string {
+  if (h.audience === 'all') return t('common.everyone');
   if (h.audience === 'players') {
     const names = players.filter((p) => h.userIds?.includes(p.userId)).map((p) => p.name);
-    return names.length ? names.join(', ') : 'Nobody yet';
+    return names.length ? names.join(', ') : t('common.nobodyYet');
   }
-  return 'Draft';
+  return t('common.draft');
 }
 
 // ---------- GM ----------
 
 /** "On the table: …" with a way back to the map. Shown to the GM wherever they are. */
 export function ShowcaseStatus({ showcase, send, className = '' }: { showcase: Showcase; send: Send; className?: string }) {
+  const { t } = useI18n();
   return (
     <div className={`showcase-status ${className}`} role="status">
       <span className="showcase-status__text">
-        On the table: <strong>{showcase.title || 'Image'}</strong>
-        {showcase.toPlayers && <span className="showcase-status__extra"> · players too</span>}
+        {t('handouts.onTableStatus')} <strong>{showcase.title || t('handouts.imageFallback')}</strong>
+        {showcase.toPlayers && <span className="showcase-status__extra"> {t('handouts.playersToo')}</span>}
       </span>
       <button type="button" className="btn btn--sm btn--primary" onClick={() => send({ type: 'showcase:clear' })}>
-        Back to map
+        {t('handouts.backToMap')}
       </button>
     </div>
   );
 }
 
 function HandoutDesk({ campaignId, handouts, members, showcase, send }: HandoutsPanelProps) {
+  const { t } = useI18n();
   const [selected, setSelected] = useState<string | null>(null);
   const players = useMemo(() => members.filter((m) => m.role === 'player'), [members]);
   const awaitingNew = useRef<number | null>(null);
@@ -76,14 +80,14 @@ function HandoutDesk({ campaignId, handouts, members, showcase, send }: Handouts
     <div className={`handouts handouts--desk${open ? ' handouts--open' : ''}`}>
       <div className="handouts__side">
         <div className="handouts__head">
-          <h2>Handouts</h2>
+          <h2>{t('handouts.title')}</h2>
           <button type="button" className="btn btn--sm btn--primary" onClick={() => setSelected('new')}>
-            New handout
+            {t('handouts.new')}
           </button>
         </div>
         {showcase && <ShowcaseStatus showcase={showcase} send={send} />}
         {handouts.length === 0 ? (
-          <p className="hint">Letters, wanted posters, maps and portraits for your players. Write one, then share it or show it on the table.</p>
+          <p className="hint">{t('handouts.emptyGm')}</p>
         ) : (
           <ul className="handouts__list">
             {handouts.map((h) => (
@@ -93,8 +97,8 @@ function HandoutDesk({ campaignId, handouts, members, showcase, send }: Handouts
                   <span className="handout-item__body">
                     <span className="handout-item__title">{h.title}</span>
                     <span className="handout-item__meta">
-                      <span className={`badge${h.audience === 'gm' ? ' badge--gm' : ''}`}>{audienceLabel(h, players)}</span>
-                      {showcase?.handoutId === h.id && <span className="badge badge--live">On table</span>}
+                      <span className={`badge${h.audience === 'gm' ? ' badge--gm' : ''}`}>{audienceLabel(h, players, t)}</span>
+                      {showcase?.handoutId === h.id && <span className="badge badge--live">{t('handouts.onTable')}</span>}
                     </span>
                   </span>
                 </button>
@@ -142,12 +146,6 @@ interface EditorProps {
   onClose: () => void;
 }
 
-const AUDIENCES: { value: HandoutAudience; label: string }[] = [
-  { value: 'gm', label: 'Draft' },
-  { value: 'all', label: 'Everyone' },
-  { value: 'players', label: 'Some players' },
-];
-
 function useObjectUrl(file: File | null): string | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -160,6 +158,7 @@ function useObjectUrl(file: File | null): string | null {
 }
 
 function HandoutEditor({ campaignId, handout, players, showcase, send, onCreated, onClose }: EditorProps) {
+  const { t } = useI18n();
   const [title, setTitle] = useState(handout?.title ?? '');
   const [text, setText] = useState(handout?.text ?? '');
   const [audience, setAudience] = useState<HandoutAudience>(handout?.audience ?? 'gm');
@@ -174,6 +173,12 @@ function HandoutEditor({ campaignId, handout, players, showcase, send, onCreated
   const [preview, setPreview] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const fileUrl = useObjectUrl(file);
+
+  const audiences: { value: HandoutAudience; label: string }[] = [
+    { value: 'gm', label: t('common.draft') },
+    { value: 'all', label: t('common.everyone') },
+    { value: 'players', label: t('common.somePlayers') },
+  ];
 
   const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
   const dirty =
@@ -215,7 +220,7 @@ function HandoutEditor({ campaignId, handout, players, showcase, send, onCreated
   };
 
   const remove = () => {
-    if (handout && confirm(`Delete "${handout.title}"?`)) {
+    if (handout && confirm(t('handouts.deleteConfirm', { title: handout.title }))) {
       send({ type: 'handout:delete', handoutId: handout.id });
       onClose();
     }
@@ -228,34 +233,34 @@ function HandoutEditor({ campaignId, handout, players, showcase, send, onCreated
     <form className="handout-editor" onSubmit={save}>
       <div className="handout-editor__head">
         <button type="button" className="btn btn--ghost btn--sm handouts__back" onClick={onClose}>
-          ← All handouts
+          {t('handouts.allBack')}
         </button>
-        <h3>{handout ? 'Edit handout' : 'New handout'}</h3>
-        <div className="segmented handout-editor__mode" role="tablist" aria-label="Edit or preview">
+        <h3>{handout ? t('handouts.edit') : t('handouts.new')}</h3>
+        <div className="segmented handout-editor__mode" role="tablist" aria-label={t('common.edit')}>
           <button type="button" role="tab" aria-selected={!preview} className={!preview ? 'is-active' : ''} onClick={() => setPreview(false)}>
-            Edit
+            {t('common.edit')}
           </button>
           <button type="button" role="tab" aria-selected={preview} className={preview ? 'is-active' : ''} onClick={() => setPreview(true)}>
-            Preview
+            {t('common.preview')}
           </button>
         </div>
       </div>
 
       {preview ? (
         <article className="handout-card">
-          <h2 className="handout-card__title">{title.trim() || 'Untitled'}</h2>
+          <h2 className="handout-card__title">{title.trim() || t('handouts.untitled')}</h2>
           {shownImage && <img src={shownImage} alt="" className="handout-card__image" />}
           <HandoutText text={text} />
         </article>
       ) : (
         <>
           <label className="field">
-            <span>Title</span>
-            <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="A letter sealed with black wax" required />
+            <span>{t('handouts.titleLabel')}</span>
+            <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={t('handouts.titlePlaceholder')} required />
           </label>
 
           <div className="field">
-            <span>Image</span>
+            <span>{t('handouts.imageLabel')}</span>
             {shownImage && (
               <div className="handout-editor__image">
                 <img src={shownImage} alt="" />
@@ -268,33 +273,33 @@ function HandoutEditor({ campaignId, handout, players, showcase, send, onCreated
                     if (fileInput.current) fileInput.current.value = '';
                   }}
                 >
-                  Remove image
+                  {t('handouts.removeImage')}
                 </button>
               </div>
             )}
             <label className="file-input">
               <input ref={fileInput} type="file" accept={IMAGE_ACCEPT} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-              <span>{file ? file.name : shownImage ? 'Replace the image' : 'Add an image (optional)'}</span>
+              <span>{file ? file.name : shownImage ? t('handouts.replaceImage') : t('handouts.addImageOpt')}</span>
             </label>
           </div>
 
           <label className="field">
-            <span>Text</span>
+            <span>{t('handouts.textLabel')}</span>
             <textarea
               value={text}
               onChange={(e) => setText(e.target.value)}
               rows={8}
               maxLength={HANDOUT_TEXT_MAX}
-              placeholder="Plain text. Leave a blank line between paragraphs."
+              placeholder={t('handouts.textPlaceholder')}
             />
           </label>
         </>
       )}
 
       <fieldset className="fields">
-        <legend>Share with</legend>
-        <div className="segmented segmented--full" role="radiogroup" aria-label="Share with">
-          {AUDIENCES.map((a) => (
+        <legend>{t('handouts.shareWith')}</legend>
+        <div className="segmented segmented--full" role="radiogroup" aria-label={t('handouts.shareWith')}>
+          {audiences.map((a) => (
             <button
               key={a.value}
               type="button"
@@ -307,8 +312,8 @@ function HandoutEditor({ campaignId, handout, players, showcase, send, onCreated
             </button>
           ))}
         </div>
-        {audience === 'gm' && <p className="hint">Only you can see a draft. You can still show it on the table.</p>}
-        {audience === 'all' && <p className="hint">Every player gets it in their journal, including players who join later.</p>}
+        {audience === 'gm' && <p className="hint">{t('handouts.draftHint')}</p>}
+        {audience === 'all' && <p className="hint">{t('handouts.allHint')}</p>}
         {audience === 'players' &&
           (players.length ? (
             <div className="handout-editor__players">
@@ -320,39 +325,39 @@ function HandoutEditor({ campaignId, handout, players, showcase, send, onCreated
               ))}
             </div>
           ) : (
-            <p className="hint">No players have joined yet.</p>
+            <p className="hint">{t('handouts.noPlayersYet')}</p>
           ))}
       </fieldset>
 
       {error && <p className="form-error">{error}</p>}
       <div className="button-row">
         <button type="submit" className="btn btn--primary" disabled={busy || !title.trim() || !dirty}>
-          {busy ? 'Saving…' : handout ? (dirty ? 'Save changes' : 'Saved') : 'Create handout'}
+          {busy ? t('handouts.saving') : handout ? (dirty ? t('handouts.saveChanges') : t('handouts.saved')) : t('handouts.createHandout')}
         </button>
         {handout && (
           <button type="button" className="btn btn--ghost" onClick={remove}>
-            Delete
+            {t('common.delete')}
           </button>
         )}
       </div>
 
       {handout && (
         <fieldset className="fields">
-          <legend>Table screens</legend>
+          <legend>{t('handouts.tableScreens')}</legend>
           {onTable ? (
             <button type="button" className="btn" onClick={() => send({ type: 'showcase:clear' })}>
-              Back to map
+              {t('handouts.backToMap')}
             </button>
           ) : (
             <>
               <label className="check">
                 <input type="checkbox" checked={toPlayers} onChange={(e) => setToPlayers(e.target.checked)} />
-                Also pop it up on players' screens
+                {t('handouts.alsoToPlayers')}
               </label>
               <button type="button" className="btn" onClick={() => send({ type: 'showcase:show', handoutId: handout.id, toPlayers })}>
-                Show on table
+                {t('handouts.showOnTable')}
               </button>
-              {dirty && <p className="hint">Save first to show your latest changes.</p>}
+              {dirty && <p className="hint">{t('handouts.saveFirstHint')}</p>}
             </>
           )}
         </fieldset>
@@ -363,6 +368,7 @@ function HandoutEditor({ campaignId, handout, players, showcase, send, onCreated
 
 /** Pushes any image straight to the table without making a handout of it. */
 function QuickShow({ campaignId, send }: { campaignId: string; send: Send }) {
+  const { t } = useI18n();
   const [file, setFile] = useState<File | null>(null);
   const [caption, setCaption] = useState('');
   const [toPlayers, setToPlayers] = useState(false);
@@ -391,21 +397,21 @@ function QuickShow({ campaignId, send }: { campaignId: string; send: Send }) {
 
   return (
     <form className="handout-editor quick-show" onSubmit={show}>
-      <h3>Show an image on the table</h3>
-      <p className="hint">Pick a handout on the left to edit it, or put any picture up on the table screens right now.</p>
+      <h3>{t('handouts.quickShowTitle')}</h3>
+      <p className="hint">{t('handouts.quickShowHint')}</p>
       <label className="file-input">
         <input ref={fileInput} type="file" accept={IMAGE_ACCEPT} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-        <span>{file ? file.name : 'Choose an image'}</span>
+        <span>{file ? file.name : t('handouts.chooseImage')}</span>
       </label>
-      <input value={caption} onChange={(e) => setCaption(e.target.value)} maxLength={120} placeholder="Caption (optional)" aria-label="Caption" />
+      <input value={caption} onChange={(e) => setCaption(e.target.value)} maxLength={120} placeholder={t('handouts.captionPlaceholder')} aria-label={t('handouts.captionPlaceholder')} />
       <label className="check">
         <input type="checkbox" checked={toPlayers} onChange={(e) => setToPlayers(e.target.checked)} />
-        Also pop it up on players' screens
+        {t('handouts.alsoToPlayers')}
       </label>
       {error && <p className="form-error">{error}</p>}
       <div className="button-row">
         <button type="submit" className="btn btn--primary" disabled={!file || busy}>
-          {busy ? 'Uploading…' : 'Show on table'}
+          {busy ? t('scenes.uploading') : t('handouts.showOnTable')}
         </button>
       </div>
     </form>
@@ -415,6 +421,7 @@ function QuickShow({ campaignId, send }: { campaignId: string; send: Send }) {
 // ---------- players ----------
 
 function HandoutJournal({ handouts, active, send }: { handouts: HandoutView[]; active: boolean; send: Send }) {
+  const { t, locale } = useI18n();
   const [openId, setOpenId] = useState<string | null>(null);
   const open = handouts.find((h) => h.id === openId);
 
@@ -426,10 +433,10 @@ function HandoutJournal({ handouts, active, send }: { handouts: HandoutView[]; a
     <div className={`handouts${open ? ' handouts--open' : ''}`}>
       <div className="handouts__side">
         <div className="handouts__head">
-          <h2>Handouts</h2>
+          <h2>{t('handouts.title')}</h2>
         </div>
         {handouts.length === 0 ? (
-          <p className="hint">Nothing yet. Letters, maps and pictures the GM shares with you will appear here.</p>
+          <p className="hint">{t('handouts.emptyPlayer')}</p>
         ) : (
           <ul className="handouts__list">
             {handouts.map((h) => (
@@ -438,7 +445,7 @@ function HandoutJournal({ handouts, active, send }: { handouts: HandoutView[]; a
                   {h.imageUrl ? <img src={h.imageUrl} alt="" className="handout-item__thumb" /> : <span className="handout-item__thumb handout-item__thumb--text" aria-hidden="true" />}
                   <span className="handout-item__body">
                     <span className="handout-item__title">{h.title}</span>
-                    <span className="handout-item__meta">{formatDate(h.sharedAt)}</span>
+                    <span className="handout-item__meta">{formatDate(h.sharedAt, locale)}</span>
                   </span>
                   {h.unread && <span className="handout-item__unread" aria-label="unread" />}
                 </button>
@@ -451,7 +458,7 @@ function HandoutJournal({ handouts, active, send }: { handouts: HandoutView[]; a
         {open ? (
           <article className="handout-card">
             <button type="button" className="btn btn--ghost btn--sm handouts__back" onClick={() => setOpenId(null)}>
-              ← All handouts
+              {t('handouts.allBack')}
             </button>
             <h2 className="handout-card__title">{open.title}</h2>
             {open.imageUrl && (
@@ -462,7 +469,7 @@ function HandoutJournal({ handouts, active, send }: { handouts: HandoutView[]; a
             <HandoutText text={open.text} />
           </article>
         ) : (
-          handouts.length > 0 && <p className="hint handouts__placeholder">Choose a handout to read it.</p>
+          handouts.length > 0 && <p className="hint handouts__placeholder">{t('handouts.choosePrompt')}</p>
         )}
       </div>
     </div>

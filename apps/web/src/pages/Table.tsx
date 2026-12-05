@@ -1,5 +1,6 @@
 import type { LogEntry, NewDisplay } from '@dnd/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LanguageToggle } from '../components/LanguageToggle';
 import { RollView } from '../components/RollView';
 import { AudioUnlockPrompt, NowPlaying } from '../components/audio/AudioControls';
 import { useAmbientAudio, useAudioPrefs } from '../components/audio/useAmbientAudio';
@@ -8,6 +9,7 @@ import { tokenDecorations } from '../components/combat/TokenDecor';
 import { ShowcaseOverlay } from '../components/handouts/Showcase';
 import { MapView } from '../components/map/MapView';
 import { api, errorMessage } from '../lib/api';
+import { useI18n } from '../lib/i18n';
 import { useGameSocket } from '../lib/useGameSocket';
 
 const TOKEN_KEY = 'dnd-table.displayToken';
@@ -71,6 +73,7 @@ function Spotlight({ entry }: { entry: Extract<LogEntry, { kind: 'roll' }> }) {
 }
 
 export function Table() {
+  const { t } = useI18n();
   const { token, error, reset } = useDisplayToken();
   const { state } = useGameSocket(token ? `display=${encodeURIComponent(token)}` : null);
   const [spotlight, setSpotlight] = useState<Extract<LogEntry, { kind: 'roll' }>>();
@@ -119,8 +122,8 @@ export function Table() {
 
   useEffect(() => {
     if (!spotlight) return;
-    const t = setTimeout(() => setSpotlight(undefined), SPOTLIGHT_MS);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setSpotlight(undefined), SPOTLIGHT_MS);
+    return () => clearTimeout(timer);
   }, [spotlight]);
 
   useEffect(() => {
@@ -135,7 +138,7 @@ export function Table() {
   if (error) {
     return (
       <div className="table table--center">
-        <p className="form-error">Can't reach the server: {error}</p>
+        <p className="form-error">{t('table.cantReach', { error })}</p>
       </div>
     );
   }
@@ -143,19 +146,24 @@ export function Table() {
   if (state.unpairedCode) {
     return (
       <div className="table table--center">
+        <div className="auth__lang">
+          <LanguageToggle />
+        </div>
         <div className="pairing">
           <div className="brand brand--lg">
             <img src="/favicon.svg" alt="" width={48} height={48} />
             <h1>dnd-table</h1>
           </div>
-          <p className="pairing__lead">Connect this screen to a campaign</p>
+          <p className="pairing__lead">{t('table.connectLead')}</p>
           <div className="pairing__code" aria-label={`Pairing code ${state.unpairedCode.split('').join(' ')}`}>
             {state.unpairedCode.split('').map((ch, i) => (
               <span key={i}>{ch}</span>
             ))}
           </div>
           <p className="pairing__hint">
-            On the GM's screen, open the campaign and enter this code under <strong>Table displays</strong>.
+            {t('table.connectHintBefore')}
+            <strong>{t('displays.title')}</strong>
+            {t('table.connectHintAfter')}
           </p>
         </div>
       </div>
@@ -165,7 +173,7 @@ export function Table() {
   if (!state.hello) {
     return (
       <div className="table table--center">
-        <p className="muted">{state.status === 'reconnecting' ? 'Reconnecting…' : 'Connecting…'}</p>
+        <p className="muted">{state.status === 'reconnecting' ? t('status.reconnecting') : t('status.connecting')}</p>
       </div>
     );
   }
@@ -195,8 +203,9 @@ export function Table() {
             if (enabled) unlock(true);
           }}
         />
+        <LanguageToggle className="table__lang" />
         <button type="button" className="btn btn--ghost btn--sm table__fs" onClick={fullscreen}>
-          Fullscreen
+          {t('table.fullscreen')}
         </button>
       </header>
 
@@ -210,7 +219,7 @@ export function Table() {
                 <path d="M32 3 57 17.5v29L32 61 7 46.5v-29z" />
                 <path d="m32 14 15 26H17z" />
               </svg>
-              <p>Waiting for the GM to show a map.</p>
+              <p>{t('table.waitingMap')}</p>
             </div>
           )
         )}
@@ -230,7 +239,7 @@ export function Table() {
       {blocked && <AudioUnlockPrompt onUnlock={unlock} className="audio-unlock--table" />}
 
       <aside className="table__log">
-        <h2>Recent rolls</h2>
+        <h2>{t('table.recentRolls')}</h2>
         <ol>
           {recent.map((e) => (
             <li key={e.id} className={e.kind === 'roll' && e.roll.natural ? `is-${e.roll.natural}` : ''}>

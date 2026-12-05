@@ -1,21 +1,23 @@
 import type { ClientMessage, LogEntry, Visibility } from '@dnd/protocol';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useI18n } from '../lib/i18n';
 import { RichText } from './knowledge/RichText';
 import { RollView } from './RollView';
-
-const timeFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
 
 export type LogFilter = 'all' | 'roll' | 'chat';
 
 function Entry({
   entry,
   mine,
+  timeText,
   onReroll,
 }: {
   entry: LogEntry;
   mine: boolean;
+  timeText: string;
   onReroll?: (entry: Extract<LogEntry, { kind: 'roll' }>) => void;
 }) {
+  const { t } = useI18n();
   const natClass = entry.kind === 'roll' && entry.roll.natural ? ` entry--${entry.roll.natural}` : '';
   return (
     <li className={`entry entry--${entry.kind}${entry.visibility === 'gm' ? ' entry--hidden' : ''}${mine ? ' entry--mine' : ''}${natClass}`}>
@@ -27,8 +29,8 @@ function Entry({
           </span>
         )}
         {entry.visibility === 'gm' && (
-          <span className="badge badge--hidden" title="Only the author and the GM can see this">
-            {entry.author.role === 'gm' ? 'Hidden' : 'To GM'}
+          <span className="badge badge--hidden" title={t('log.toGmTitle')}>
+            {entry.author.role === 'gm' ? t('dice.hiddenRoll') : t('dice.toGm')}
           </span>
         )}
         <span className="entry__tail">
@@ -37,8 +39,8 @@ function Entry({
               type="button"
               className="entry__reroll"
               onClick={() => onReroll(entry)}
-              title={`Roll ${entry.roll.expression} again`}
-              aria-label={`Roll ${entry.label ?? entry.roll.expression} again`}
+              title={t('log.reroll', { expr: entry.roll.expression })}
+              aria-label={t('log.reroll', { expr: entry.label ?? entry.roll.expression })}
             >
               <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M16 10a6 6 0 1 1-1.6-4.1" />
@@ -47,7 +49,7 @@ function Entry({
             </button>
           )}
           <time className="entry__time" dateTime={entry.at}>
-            {timeFormat.format(new Date(entry.at))}
+            {timeText}
           </time>
         </span>
       </div>
@@ -75,11 +77,16 @@ interface Props {
 
 /** Scrolling roll & chat log. Sticks to the bottom unless the reader has scrolled up. */
 export function LogFeed({ log, myUserId, isGm, filter = 'all', onSend }: Props) {
+  const { locale, t } = useI18n();
   const listRef = useRef<HTMLOListElement>(null);
   const stick = useRef(true);
   const [text, setText] = useState('');
   const [visibility, setVisibility] = useState<Visibility>('public');
 
+  const timeFormat = useMemo(
+    () => new Intl.DateTimeFormat(locale === 'pl' ? 'pl-PL' : undefined, { hour: '2-digit', minute: '2-digit' }),
+    [locale],
+  );
   const visible = useMemo(() => (filter === 'all' ? log : log.filter((e) => e.kind === filter)), [log, filter]);
 
   useLayoutEffect(() => {
@@ -122,11 +129,17 @@ export function LogFeed({ log, myUserId, isGm, filter = 'all', onSend }: Props) 
       <ol className="log__list" ref={listRef}>
         {visible.length === 0 && (
           <li className="log__empty">
-            {log.length === 0 ? 'No rolls yet. Pick up the dice!' : filter === 'roll' ? 'No rolls yet.' : 'No chat messages yet.'}
+            {log.length === 0 ? t('log.empty') : filter === 'roll' ? t('log.emptyRolls') : t('log.emptyChat')}
           </li>
         )}
         {visible.map((entry) => (
-          <Entry key={entry.id} entry={entry} mine={entry.author.userId === myUserId} onReroll={reroll} />
+          <Entry
+            key={entry.id}
+            entry={entry}
+            mine={entry.author.userId === myUserId}
+            timeText={timeFormat.format(new Date(entry.at))}
+            onReroll={reroll}
+          />
         ))}
       </ol>
       {onSend && (
@@ -134,21 +147,21 @@ export function LogFeed({ log, myUserId, isGm, filter = 'all', onSend }: Props) 
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder={visibility === 'gm' ? (isGm ? 'Private note…' : 'Whisper to the GM…') : 'Say something…'}
+            placeholder={visibility === 'gm' ? (isGm ? t('log.privateNote') : t('log.whisperGm')) : t('log.saySomething')}
             maxLength={1000}
-            aria-label="Message"
+            aria-label={t('log.chat')}
           />
           <button
             type="button"
             className={`toggle toggle--sm${visibility === 'gm' ? ' toggle--on' : ''}`}
             onClick={() => setVisibility((v) => (v === 'gm' ? 'public' : 'gm'))}
-            title={isGm ? 'Only you will see it' : 'Only you and the GM will see it'}
+            title={isGm ? t('log.hiddenTitle') : t('log.toGmTitle')}
             aria-pressed={visibility === 'gm'}
           >
-            {isGm ? 'Hidden' : 'To GM'}
+            {isGm ? t('dice.hiddenRoll') : t('dice.toGm')}
           </button>
           <button type="submit" className="btn btn--primary btn--sm" disabled={!text.trim()}>
-            Send
+            {t('common.send')}
           </button>
         </form>
       )}

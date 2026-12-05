@@ -1,16 +1,21 @@
 import { TRACK_KINDS, type AudioLayer, type AudioState, type ClientMessage, type Track, type TrackKind } from '@dnd/protocol';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { errorMessage } from '../../lib/api';
+import { useI18n, type MessageKey } from '../../lib/i18n';
 import { AUDIO_ACCEPT, uploadFile } from '../../lib/uploads';
 import './audio.css';
 
 type Send = (msg: ClientMessage) => void;
 
-const KIND_LABELS: Record<TrackKind, string> = { music: 'Music', ambience: 'Ambience', effect: 'Effects' };
-const KIND_HINTS: Record<TrackKind, string> = {
-  music: 'One at a time; starting another crossfades.',
-  ambience: 'Layers that play together (rain, tavern chatter).',
-  effect: 'One-shots (a door, thunder). Looping effects act like ambience.',
+const KIND_KEY: Record<TrackKind, MessageKey> = {
+  music: 'audio.kind.music',
+  ambience: 'audio.kind.ambience',
+  effect: 'audio.kind.effect',
+};
+const KIND_HINT_KEY: Record<TrackKind, MessageKey> = {
+  music: 'audio.hint.music',
+  ambience: 'audio.hint.ambience',
+  effect: 'audio.hint.effect',
 };
 
 /** Sends at most every `ms` while a slider moves, always ending on the latest value. */
@@ -109,6 +114,7 @@ interface SoundboardProps {
 
 /** GM: the campaign's tracks, what's playing, and volume. */
 export function SoundboardPanel({ campaignId, tracks, audio, send }: SoundboardProps) {
+  const { t } = useI18n();
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const layers = new Map(audio.layers.map((l) => [l.trackId, l]));
@@ -116,32 +122,32 @@ export function SoundboardPanel({ campaignId, tracks, audio, send }: SoundboardP
   return (
     <div className="soundboard">
       <div className="soundboard__master">
-        <span className="soundboard__label">Master</span>
-        <VolumeSlider value={audio.volume} label="Master volume" onChange={(volume) => send({ type: 'audio:volume', trackId: null, volume })} />
+        <span className="soundboard__label">{t('audio.master')}</span>
+        <VolumeSlider value={audio.volume} label={t('audio.volume')} onChange={(volume) => send({ type: 'audio:volume', trackId: null, volume })} />
         <button type="button" className="btn btn--sm" disabled={audio.layers.length === 0} onClick={() => send({ type: 'audio:stop-all' })}>
-          Stop all
+          {t('audio.stopAll')}
         </button>
       </div>
 
-      {tracks.length === 0 && !adding && <p className="hint">Upload music, ambience and sound effects. Table screens play them; players can opt in.</p>}
+      {tracks.length === 0 && !adding && <p className="hint">{t('audio.empty')}</p>}
 
       {TRACK_KINDS.map((kind) => {
-        const list = tracks.filter((t) => t.kind === kind);
+        const list = tracks.filter((tr) => tr.kind === kind);
         if (list.length === 0) return null;
         return (
           <div key={kind} className="soundboard__group">
-            <h3 className="soundboard__kind" title={KIND_HINTS[kind]}>
-              {KIND_LABELS[kind]}
+            <h3 className="soundboard__kind" title={t(KIND_HINT_KEY[kind])}>
+              {t(KIND_KEY[kind])}
             </h3>
             <ul className="soundboard__list">
-              {list.map((t) =>
-                editing === t.id ? (
-                  <li key={t.id}>
-                    <TrackEditor track={t} send={send} onDone={() => setEditing(null)} />
+              {list.map((tr) =>
+                editing === tr.id ? (
+                  <li key={tr.id}>
+                    <TrackEditor track={tr} send={send} onDone={() => setEditing(null)} />
                   </li>
                 ) : (
-                  <li key={t.id}>
-                    <TrackRow track={t} layer={layers.get(t.id)} send={send} onEdit={() => setEditing(t.id)} />
+                  <li key={tr.id}>
+                    <TrackRow track={tr} layer={layers.get(tr.id)} send={send} onEdit={() => setEditing(tr.id)} />
                   </li>
                 ),
               )}
@@ -154,7 +160,7 @@ export function SoundboardPanel({ campaignId, tracks, audio, send }: SoundboardP
         <AddTrack campaignId={campaignId} send={send} onDone={() => setAdding(false)} />
       ) : (
         <button type="button" className="btn btn--sm soundboard__add" onClick={() => setAdding(true)}>
-          Add track
+          {t('audio.addTrack')}
         </button>
       )}
     </div>
@@ -162,6 +168,7 @@ export function SoundboardPanel({ campaignId, tracks, audio, send }: SoundboardP
 }
 
 function TrackRow({ track, layer, send, onEdit }: { track: Track; layer?: AudioLayer; send: Send; onEdit: () => void }) {
+  const { t } = useI18n();
   const playing = layer?.playing ?? false;
   const oneShot = track.kind === 'effect' && !track.loop;
   return (
@@ -175,10 +182,10 @@ function TrackRow({ track, layer, send, onEdit }: { track: Track; layer?: AudioL
         >
           {playing ? <PauseIcon /> : <PlayIcon />}
         </button>
-        <button type="button" className="track__name" onClick={onEdit} title="Edit track">
+        <button type="button" className="track__name" onClick={onEdit} title={t('audio.editTrack')}>
           {track.name}
           {track.loop && !oneShot && (
-            <span className="track__loop" aria-label="loops">
+            <span className="track__loop" aria-label={t('audio.loop')}>
               ↻
             </span>
           )}
@@ -193,7 +200,7 @@ function TrackRow({ track, layer, send, onEdit }: { track: Track; layer?: AudioL
       {layer && (
         <VolumeSlider
           value={layer.volume}
-          label={`${track.name} volume`}
+          label={`${track.name} ${t('audio.volume')}`}
           onChange={(volume) => send({ type: 'audio:volume', trackId: track.id, volume })}
         />
       )}
@@ -202,6 +209,7 @@ function TrackRow({ track, layer, send, onEdit }: { track: Track; layer?: AudioL
 }
 
 function TrackEditor({ track, send, onDone }: { track: Track; send: Send; onDone: () => void }) {
+  const { t } = useI18n();
   const [name, setName] = useState(track.name);
   const [kind, setKind] = useState<TrackKind>(track.kind);
   const [loop, setLoop] = useState(track.loop);
@@ -215,26 +223,26 @@ function TrackEditor({ track, send, onDone }: { track: Track; send: Send; onDone
 
   return (
     <form className="track-form" onSubmit={save}>
-      <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} aria-label="Track name" />
+      <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} aria-label={t('audio.trackNamePlaceholder')} />
       <TrackFields kind={kind} setKind={setKind} loop={loop} setLoop={setLoop} volume={volume} setVolume={setVolume} />
       <div className="button-row">
         <button type="submit" className="btn btn--sm btn--primary">
-          Save
+          {t('common.save')}
         </button>
         <button type="button" className="btn btn--sm btn--ghost" onClick={onDone}>
-          Cancel
+          {t('common.cancel')}
         </button>
         <button
           type="button"
           className="btn btn--sm btn--ghost track-form__delete"
           onClick={() => {
-            if (confirm(`Remove "${track.name}" from the soundboard?`)) {
+            if (confirm(t('audio.deleteConfirm', { name: track.name }))) {
               send({ type: 'track:delete', trackId: track.id });
               onDone();
             }
           }}
         >
-          Delete
+          {t('common.delete')}
         </button>
       </div>
     </form>
@@ -251,23 +259,24 @@ interface FieldsProps {
 }
 
 function TrackFields({ kind, setKind, loop, setLoop, volume, setVolume }: FieldsProps) {
+  const { t } = useI18n();
   return (
     <>
-      <div className="segmented segmented--full" role="radiogroup" aria-label="Kind">
+      <div className="segmented segmented--full" role="radiogroup" aria-label={t('nav.sound')}>
         {TRACK_KINDS.map((k) => (
           <button key={k} type="button" role="radio" aria-checked={kind === k} className={kind === k ? 'is-active' : ''} onClick={() => setKind(k)}>
-            {KIND_LABELS[k]}
+            {t(KIND_KEY[k])}
           </button>
         ))}
       </div>
-      <p className="hint">{KIND_HINTS[kind]}</p>
+      <p className="hint">{t(KIND_HINT_KEY[kind])}</p>
       <div className="track-form__row">
         <label className="check">
           <input type="checkbox" checked={loop} onChange={(e) => setLoop(e.target.checked)} />
-          Loop
+          {t('audio.loop')}
         </label>
         <label className="track-form__volume">
-          <span>Volume</span>
+          <span>{t('audio.volume')}</span>
           <input type="range" className="volume" min={0} max={1} step={0.01} value={volume} onChange={(e) => setVolume(Number(e.target.value))} />
         </label>
       </div>
@@ -276,6 +285,7 @@ function TrackFields({ kind, setKind, loop, setLoop, volume, setVolume }: Fields
 }
 
 function AddTrack({ campaignId, send, onDone }: { campaignId: string; send: Send; onDone: () => void }) {
+  const { t } = useI18n();
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState('');
   const [kind, setKindState] = useState<TrackKind>('music');
@@ -312,17 +322,17 @@ function AddTrack({ campaignId, send, onDone }: { campaignId: string; send: Send
     <form className="track-form track-form--new" onSubmit={add}>
       <label className="file-input">
         <input type="file" accept={AUDIO_ACCEPT} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-        <span>{file ? file.name : 'Choose an audio file (up to 50 MB)'}</span>
+        <span>{file ? file.name : t('audio.chooseAudio')}</span>
       </label>
-      <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Name (defaults to the file name)" aria-label="Track name" />
+      <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder={t('audio.trackNamePlaceholder')} aria-label={t('audio.trackNamePlaceholder')} />
       <TrackFields kind={kind} setKind={setKind} loop={loop} setLoop={setLoop} volume={volume} setVolume={setVolume} />
       {error && <p className="form-error">{error}</p>}
       <div className="button-row">
         <button type="submit" className="btn btn--sm btn--primary" disabled={!file || busy}>
-          {busy ? 'Uploading…' : 'Add to soundboard'}
+          {busy ? t('scenes.uploading') : t('audio.addToSoundboard')}
         </button>
         <button type="button" className="btn btn--sm btn--ghost" onClick={onDone}>
-          Cancel
+          {t('common.cancel')}
         </button>
       </div>
     </form>

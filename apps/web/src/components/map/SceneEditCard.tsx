@@ -1,5 +1,6 @@
 import type { ClientMessage, SceneView } from '@dnd/protocol';
 import { useState } from 'react';
+import { useI18n } from '../../lib/i18n';
 import { SceneSettings } from '../ScenePanels';
 import { MapEditorPanel } from './MapEditorPanel';
 
@@ -19,19 +20,20 @@ interface Props {
  * calibration, fog, lighting, map size and whole-map wall/terrain changes.
  */
 export function SceneEditCard({ scene, isLive, send, onDone, variant }: Props) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(variant === 'panel');
   return (
-    <aside className={`scene-edit scene-edit--${variant}`} aria-label="Scene settings">
+    <aside className={`scene-edit scene-edit--${variant}`} aria-label={t('scenes.settings')}>
       <header className="scene-edit__head">
         {variant === 'sheet' ? (
           <button type="button" className="scene-edit__toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-            Scene settings
+            {t('scenes.settings')}
           </button>
         ) : (
-          <span className="scene-edit__title">Editing {scene.name}</span>
+          <span className="scene-edit__title">{t('scenes.editing', { name: scene.name })}</span>
         )}
-        <button type="button" className="btn btn--sm btn--primary" onClick={onDone} title="Back to playing">
-          Done
+        <button type="button" className="btn btn--sm btn--primary" onClick={onDone}>
+          {t('common.done')}
         </button>
       </header>
       {open && (

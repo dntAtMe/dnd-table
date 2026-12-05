@@ -343,8 +343,10 @@ async function seed() {
 
 // ---------- screenshots ----------
 
+const isPl = process.env.LOCALE === 'pl';
+
 async function contextFor(browser: Browser, client: Client | null, opts: Parameters<Browser['newContext']>[0]): Promise<BrowserContext> {
-  const ctx = await browser.newContext({ colorScheme: 'dark', ...opts });
+  const ctx = await browser.newContext({ colorScheme: 'dark', locale: isPl ? 'pl-PL' : 'en-US', ...opts });
   if (client) await ctx.addCookies([{ name: 'dnd_session', value: client.session, url: base }]);
   return ctx;
 }
@@ -378,11 +380,20 @@ async function openCampaign(page: Page, campaignId: string) {
 async function capture(browser: Browser, demo: Awaited<ReturnType<typeof seed>>) {
   const { gm, mira, campaignId, tokens } = demo;
   const desktop = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 };
+  const label = {
+    zoomIn: isPl ? 'Przybliż' : 'Zoom in',
+    editScene: isPl ? 'Edytuj scenę' : 'Edit scene',
+    lightingVision: isPl ? 'Światło i wzrok' : 'Lighting & vision',
+    done: isPl ? 'Gotowe' : 'Done',
+    compendium: isPl ? /Kompendium/ : /Compendium/,
+    wiki: isPl ? /Wiki kampanii/ : /Campaign wiki/,
+    sheet: isPl ? 'Karta' : 'Sheet',
+  };
 
   // GM: the fight, with a monster's quick actions open.
   const gmPage = await (await contextFor(browser, gm, desktop)).newPage();
   await openCampaign(gmPage, campaignId);
-  await gmPage.getByRole('button', { name: 'Zoom in' }).click();
+  await gmPage.getByRole('button', { name: label.zoomIn }).click();
   await sleep(300);
   await bringToken(gmPage, tokens['Brakka Stonefist']!, 0.42, 0.3);
   await gmPage.locator(`[data-token-id="${tokens['Brakka Stonefist']}"]`).click();
@@ -391,10 +402,10 @@ async function capture(browser: Browser, demo: Awaited<ReturnType<typeof seed>>)
 
   // GM: preparing the scene.
   await gmPage.keyboard.press('Escape');
-  await gmPage.getByRole('radio', { name: 'Edit scene' }).click();
-  await gmPage.locator('.edit-section', { hasText: 'Lighting & vision' }).locator('summary').click();
+  await gmPage.getByRole('radio', { name: label.editScene }).click();
+  await gmPage.locator('.edit-section', { hasText: label.lightingVision }).locator('summary').click();
   await shot(gmPage, 'gm-edit-scene');
-  await gmPage.getByRole('button', { name: 'Done' }).click();
+  await gmPage.getByRole('button', { name: label.done }).click();
 
   // Knowledge base: quick search, then a nested popup.
   await gmPage.keyboard.press('Control+k');
@@ -409,8 +420,8 @@ async function capture(browser: Browser, demo: Awaited<ReturnType<typeof seed>>)
   // Campaign wiki.
   await gmPage.keyboard.press('Escape');
   await gmPage.keyboard.press('Escape');
-  await gmPage.getByRole('tab', { name: /Compendium/ }).click();
-  await gmPage.getByRole('tab', { name: /Campaign wiki/ }).first().click();
+  await gmPage.getByRole('tab', { name: label.compendium }).click();
+  await gmPage.getByRole('tab', { name: label.wiki }).first().click();
   await gmPage.getByText('Gundren Rockseeker', { exact: true }).first().click();
   await shot(gmPage, 'wiki');
 
@@ -419,12 +430,12 @@ async function capture(browser: Browser, demo: Awaited<ReturnType<typeof seed>>)
   const miraPage = await (await contextFor(browser, mira, phone)).newPage();
   await openCampaign(miraPage, campaignId);
   await miraPage.locator('.tabbar button').nth(1).tap();
-  await miraPage.locator('.mobile-switch:visible').getByRole('tab', { name: 'Sheet' }).tap();
+  await miraPage.locator('.mobile-switch:visible').getByRole('tab', { name: label.sheet }).tap();
   await miraPage.waitForSelector('.hp-card');
   await shot(miraPage, 'player-sheet');
   await miraPage.locator('.tabbar button').first().tap();
   await sleep(300);
-  for (let i = 0; i < 3; i++) await miraPage.getByRole('button', { name: 'Zoom in' }).tap();
+  for (let i = 0; i < 3; i++) await miraPage.getByRole('button', { name: label.zoomIn }).tap();
   await sleep(300);
   await bringToken(miraPage, tokens['Elara Vance']!, 0.3, 0.2);
   await miraPage.locator(`[data-token-id="${tokens['Elara Vance']}"]`).tap();

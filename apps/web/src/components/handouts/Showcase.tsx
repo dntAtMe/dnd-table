@@ -1,5 +1,6 @@
 import type { HandoutView, Showcase } from '@dnd/protocol';
 import { useEffect, useRef, useState } from 'react';
+import { useI18n } from '../../lib/i18n';
 import { HandoutText } from './HandoutText';
 import './handouts.css';
 
@@ -8,6 +9,7 @@ import './handouts.css';
  * players' screens.
  */
 export function ShowcaseOverlay({ showcase, onClose }: { showcase: Showcase; onClose?: () => void }) {
+  const { t } = useI18n();
   const popup = Boolean(onClose);
   const hasText = Boolean(showcase.text.trim());
 
@@ -23,7 +25,7 @@ export function ShowcaseOverlay({ showcase, onClose }: { showcase: Showcase; onC
       className={`showcase${popup ? ' showcase--popup' : ''}${showcase.imageUrl ? '' : ' showcase--text-only'}`}
       role={popup ? 'dialog' : undefined}
       aria-modal={popup || undefined}
-      aria-label={showcase.title || 'Handout'}
+      aria-label={showcase.title || t('handouts.title')}
       key={showcase.id}
     >
       <div className={`showcase__frame${hasText && showcase.imageUrl ? ' showcase__frame--split' : ''}`}>
@@ -37,7 +39,7 @@ export function ShowcaseOverlay({ showcase, onClose }: { showcase: Showcase; onC
       </div>
       {onClose && (
         <button type="button" className="btn showcase__close" onClick={onClose}>
-          Close
+          {t('common.close')}
         </button>
       )}
     </div>

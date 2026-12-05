@@ -1,6 +1,5 @@
 import {
   ABILITIES,
-  ABILITY_NAMES,
   CONDITIONS,
   CONDITION_IDS,
   MAX_EXHAUSTION,
@@ -12,14 +11,15 @@ import {
   type ConditionId,
 } from '@dnd/rules';
 import { useState, type FormEvent } from 'react';
+import { useI18n } from '../../lib/i18n';
 import { EntityLink, MaybeLink } from '../knowledge/EntityLink';
 import { RichText } from '../knowledge/RichText';
 import { signed, type CharacterActions } from './useCharacter';
 
 const PROFICIENCY_MARK = { 0: '○', 0.5: '◐', 1: '●', 2: '◉' } as const;
-const PROFICIENCY_TITLE = { 0: 'Not proficient', 0.5: 'Half proficiency (Jack of All Trades)', 1: 'Proficient', 2: 'Expertise' } as const;
 
 export function Vitals({ a }: { a: CharacterActions }) {
+  const { t } = useI18n();
   const { data, derived, canEdit } = a;
   const [amount, setAmount] = useState('');
   const hp = data.state.hp;
@@ -42,8 +42,12 @@ export function Vitals({ a }: { a: CharacterActions }) {
     <div className="vitals">
       <div className={`hp-card${hp === 0 ? ' is-down' : hp <= derived.hpMax / 4 ? ' is-low' : ''}`}>
         <div className="hp-card__top">
-          <span className="stat-label">Hit Points</span>
-          {data.state.tempHp > 0 && <span className="hp-card__temp">+{data.state.tempHp} temp</span>}
+          <span className="stat-label">{t('sheet.hitPoints')}</span>
+          {data.state.tempHp > 0 && (
+            <span className="hp-card__temp">
+              +{data.state.tempHp} {t('sheet.temp').toLowerCase()}
+            </span>
+          )}
         </div>
         <div className="hp-card__value">
           <strong>{hp}</strong>
@@ -60,14 +64,14 @@ export function Vitals({ a }: { a: CharacterActions }) {
               min={0}
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              placeholder="Amount"
-              aria-label="Hit point amount"
+              placeholder={t('sheet.amount')}
+              aria-label={t('sheet.hitPoints')}
             />
             <button type="submit" className="btn btn--sm btn--danger" disabled={!amount}>
-              Damage
+              {t('sheet.damage')}
             </button>
             <button type="button" className="btn btn--sm" onClick={() => apply(1)} disabled={!amount}>
-              Heal
+              {t('sheet.heal')}
             </button>
             <button
               type="button"
@@ -80,7 +84,7 @@ export function Vitals({ a }: { a: CharacterActions }) {
                 setAmount('');
               }}
             >
-              Temp
+              {t('sheet.temp')}
             </button>
           </form>
         )}
@@ -88,23 +92,23 @@ export function Vitals({ a }: { a: CharacterActions }) {
 
       <div className="stat-grid">
         <div className="stat" title={derived.acSource}>
-          <span className="stat-label">AC</span>
+          <span className="stat-label">{t('sheet.ac')}</span>
           <strong>{derived.ac}</strong>
         </div>
-        <button type="button" className="stat stat--roll" onClick={() => a.rollD20('check', 'Initiative', derived.initiative, 'dex', { initiative: true })}>
-          <span className="stat-label">Initiative</span>
+        <button type="button" className="stat stat--roll" onClick={() => a.rollD20('check', t('combat.initiative'), derived.initiative, 'dex', { initiative: true })}>
+          <span className="stat-label">{t('combat.initiative')}</span>
           <strong>{signed(derived.initiative)}</strong>
         </button>
         <div className="stat">
-          <span className="stat-label">Speed</span>
+          <span className="stat-label">{t('sheet.speed')}</span>
           <strong>{derived.speed}</strong>
         </div>
         <div className="stat">
-          <span className="stat-label">Prof.</span>
+          <span className="stat-label">{t('sheet.prof')}</span>
           <strong>{signed(derived.profBonus)}</strong>
         </div>
         <div className="stat">
-          <span className="stat-label">Passive Perc.</span>
+          <span className="stat-label">{t('sheet.passivePerc')}</span>
           <strong>{derived.passivePerception}</strong>
         </div>
         <button
@@ -113,9 +117,9 @@ export function Vitals({ a }: { a: CharacterActions }) {
           onClick={() => a.patchState({ heroicInspiration: !data.state.heroicInspiration })}
           disabled={!canEdit}
           aria-pressed={data.state.heroicInspiration}
-          title="Heroic Inspiration: reroll any die"
+          title={t('sheet.inspirationTitle')}
         >
-          <span className="stat-label">Inspiration</span>
+          <span className="stat-label">{t('sheet.inspiration')}</span>
           <strong>{data.state.heroicInspiration ? '★' : '☆'}</strong>
         </button>
       </div>
@@ -124,12 +128,13 @@ export function Vitals({ a }: { a: CharacterActions }) {
 }
 
 export function RollControls({ a }: { a: CharacterActions }) {
+  const { t } = useI18n();
   return (
     <div className="roll-controls">
-      <div className="segmented" role="radiogroup" aria-label="Next roll">
+      <div className="segmented" role="radiogroup" aria-label={t('dice.advantage')}>
         {(['disadvantage', 'normal', 'advantage'] as const).map((m) => (
           <button key={m} type="button" role="radio" aria-checked={a.mode === m} className={a.mode === m ? 'is-active' : ''} onClick={() => a.setMode(m)}>
-            {m === 'normal' ? 'Normal' : m === 'advantage' ? 'Advantage' : 'Disadvantage'}
+            {m === 'normal' ? t('dice.normFull') : m === 'advantage' ? t('dice.advFull') : t('dice.disFull')}
           </button>
         ))}
       </div>
@@ -139,31 +144,38 @@ export function RollControls({ a }: { a: CharacterActions }) {
         onClick={() => a.setVisibility(a.visibility === 'gm' ? 'public' : 'gm')}
         aria-pressed={a.visibility === 'gm'}
       >
-        To GM only
+        {t('dice.toGmOnly')}
       </button>
     </div>
   );
 }
 
 export function AbilitiesTab({ a }: { a: CharacterActions }) {
+  const { t, dnd } = useI18n();
   const { derived } = a;
   const skillsBy = (ability: Ability) => SKILL_IDS.filter((s) => SKILLS[s].ability === ability);
+  const profTitle = {
+    0: t('sheet.prof.none'),
+    0.5: t('sheet.prof.half'),
+    1: t('sheet.prof.proficient'),
+    2: t('sheet.prof.expertise'),
+  } as const;
   return (
     <div className="abilities">
       {ABILITIES.map((ab) => {
         const save = derived.saves[ab];
         return (
           <section key={ab} className="ability">
-            <button type="button" className="ability__head" onClick={() => a.rollD20('check', `${ABILITY_NAMES[ab]} check`, derived.mods[ab], ab)}>
-              <span className="ability__name">{ABILITY_NAMES[ab]}</span>
+            <button type="button" className="ability__head" onClick={() => a.rollD20('check', t('sheet.abilityCheck', { ability: dnd.ability(ab) }), derived.mods[ab], ab)}>
+              <span className="ability__name">{dnd.ability(ab)}</span>
               <span className="ability__mod">{signed(derived.mods[ab])}</span>
               <span className="ability__score">{derived.scores[ab]}</span>
             </button>
-            <button type="button" className="skill-row" onClick={() => a.rollD20('save', `${ab.toUpperCase()} save`, save.bonus, ab)}>
-              <span className="skill-row__mark" title={save.proficient ? 'Proficient' : 'Not proficient'}>
+            <button type="button" className="skill-row" onClick={() => a.rollD20('save', t('sheet.abilitySave', { ability: dnd.abilityShort(ab) }), save.bonus, ab)}>
+              <span className="skill-row__mark" title={save.proficient ? profTitle[1] : profTitle[0]}>
                 {save.proficient ? '●' : '○'}
               </span>
-              <span className="skill-row__name">Saving throw</span>
+              <span className="skill-row__name">{t('sheet.savingThrow')}</span>
               <span className="skill-row__bonus">{signed(save.bonus)}</span>
             </button>
             {skillsBy(ab).map((s) => {
@@ -173,15 +185,15 @@ export function AbilitiesTab({ a }: { a: CharacterActions }) {
                   key={s}
                   type="button"
                   className="skill-row"
-                  onClick={() => a.rollD20('check', `${SKILLS[s].name} check`, sk.bonus, ab)}
+                  onClick={() => a.rollD20('check', t('sheet.skillCheck', { skill: dnd.skill(s) }), sk.bonus, ab)}
                   title={RULES_TEXT.skills[s]?.description}
                 >
-                  <span className="skill-row__mark" title={PROFICIENCY_TITLE[sk.proficiency]}>
+                  <span className="skill-row__mark" title={profTitle[sk.proficiency]}>
                     {PROFICIENCY_MARK[sk.proficiency]}
                   </span>
                   <span className="skill-row__name">
                     <MaybeLink entry={{ kind: 'skill', id: s }} hoverOnly>
-                      {SKILLS[s].name}
+                      {dnd.skill(s)}
                     </MaybeLink>
                   </span>
                   <span className="skill-row__bonus">{signed(sk.bonus)}</span>
@@ -196,6 +208,7 @@ export function AbilitiesTab({ a }: { a: CharacterActions }) {
 }
 
 export function CombatTab({ a }: { a: CharacterActions }) {
+  const { t, dnd, locale } = useI18n();
   const { data, derived, canEdit } = a;
   const [openMastery, setOpenMastery] = useState<string | null>(null);
   const conditions = new Set(data.state.conditions);
@@ -207,18 +220,19 @@ export function CombatTab({ a }: { a: CharacterActions }) {
 
   const hitDiceLeft = data.level - data.state.hitDiceSpent;
   const ds = data.state.deathSaves;
+  const diePrefix = locale === 'pl' ? 'k' : 'd';
 
   return (
     <div className="combat">
       {data.state.hp === 0 && (
         <section className="sheet-card death-saves">
-          <h3>Death saves</h3>
-          <button type="button" className="btn btn--sm" onClick={() => a.roll('Death saving throw', '1d20')}>
-            Roll death save
+          <h3>{t('sheet.deathSaves')}</h3>
+          <button type="button" className="btn btn--sm" onClick={() => a.roll(t('sheet.deathSaveRoll'), '1d20')}>
+            {t('sheet.rollDeathSave')}
           </button>
           {(['successes', 'failures'] as const).map((k) => (
             <div key={k} className="pips-row">
-              <span>{k === 'successes' ? 'Successes' : 'Failures'}</span>
+              <span>{k === 'successes' ? t('sheet.successes') : t('sheet.failures')}</span>
               <Pips
                 count={3}
                 used={ds[k]}
@@ -232,7 +246,7 @@ export function CombatTab({ a }: { a: CharacterActions }) {
       )}
 
       <section className="sheet-card">
-        <h3>Attacks</h3>
+        <h3>{t('sheet.attacks')}</h3>
         <ul className="attacks">
           {derived.attacks.map((atk) => (
             <li key={atk.id} className="attack">
@@ -242,35 +256,35 @@ export function CombatTab({ a }: { a: CharacterActions }) {
                 </span>
                 <span className="attack__meta">
                   {atk.range} · {atk.damageType}
-                  {!atk.proficient && ' · not proficient'}
+                  {!atk.proficient && ` · ${t('sheet.notProficient')}`}
                 </span>
               </div>
               <div className="attack__buttons">
-                <button type="button" className="roll-btn" onClick={() => a.rollD20('attack', `${atk.name} attack`, atk.attackBonus, atk.ability)} title="Attack roll">
+                <button type="button" className="roll-btn" onClick={() => a.rollD20('attack', `${atk.name} (${t('sheet.attackRoll')})`, atk.attackBonus, atk.ability)} title={t('sheet.attackRoll')}>
                   {signed(atk.attackBonus)}
                 </button>
-                <button type="button" className="roll-btn roll-btn--damage" onClick={() => a.rollDamage(`${atk.name} damage`, atk.damage)} title="Damage">
+                <button type="button" className="roll-btn roll-btn--damage" onClick={() => a.rollDamage(`${atk.name} (${t('sheet.damage')})`, atk.damage)} title={t('sheet.damage')}>
                   {atk.damage}
                 </button>
                 {atk.versatileDamage && (
                   <button
                     type="button"
                     className="roll-btn roll-btn--damage"
-                    onClick={() => a.rollDamage(`${atk.name} damage (two hands)`, atk.versatileDamage!)}
-                    title="Two-handed damage"
+                    onClick={() => a.rollDamage(`${atk.name} (${t('sheet.twoHandedDamage')})`, atk.versatileDamage!)}
+                    title={t('sheet.twoHandedDamage')}
                   >
                     {atk.versatileDamage}
                   </button>
                 )}
-                <button type="button" className="roll-btn roll-btn--crit" onClick={() => a.rollDamage(`${atk.name} damage`, atk.damage, true)} title="Critical hit damage">
-                  Crit
+                <button type="button" className="roll-btn roll-btn--crit" onClick={() => a.rollDamage(`${atk.name} (${t('sheet.damage')})`, atk.damage, true)} title={t('sheet.critDamage')}>
+                  {t('sheet.crit')}
                 </button>
               </div>
               {(atk.mastery || atk.notes.length > 0) && (
                 <div className="attack__extra">
                   {atk.mastery && (
                     <button type="button" className="chip" onClick={() => setOpenMastery(openMastery === atk.id ? null : atk.id)}>
-                      Mastery:{' '}
+                      {t('sheet.mastery')}:{' '}
                       <EntityLink entry={{ kind: 'mastery', id: atk.mastery }} hoverOnly>
                         {RULES_TEXT.masteries[atk.mastery]?.name ?? atk.mastery}
                       </EntityLink>
@@ -292,7 +306,7 @@ export function CombatTab({ a }: { a: CharacterActions }) {
       </section>
 
       <section className="sheet-card">
-        <h3>Conditions</h3>
+        <h3>{t('sheet.conditions')}</h3>
         <div className="chips">
           {CONDITION_IDS.map((id) => (
             <button
@@ -305,24 +319,26 @@ export function CombatTab({ a }: { a: CharacterActions }) {
               aria-pressed={conditions.has(id)}
             >
               <EntityLink entry={{ kind: 'condition', id }} hoverOnly>
-                {CONDITIONS[id].name}
+                {dnd.condition(id)}
               </EntityLink>
             </button>
           ))}
         </div>
         <div className="pips-row">
-          <span title="Each level: −2 to d20 tests and −5 ft speed">Exhaustion</span>
+          <span title={t('sheet.exhaustionTitle')}>{t('sheet.exhaustion')}</span>
           <Pips count={MAX_EXHAUSTION} used={data.state.exhaustion} disabled={!canEdit} variant="danger" onChange={(n) => a.patchState({ exhaustion: n })} />
         </div>
       </section>
 
       <section className="sheet-card">
-        <h3>Hit Dice</h3>
+        <h3>{t('sheet.hitDice')}</h3>
         <p>
           <strong>
-            {hitDiceLeft}d{derived.hitDie}
+            {hitDiceLeft}
+            {diePrefix}
+            {derived.hitDie}
           </strong>{' '}
-          <span className="muted">of {data.level} left. Spend them during a Short Rest.</span>
+          <span className="muted">{t('sheet.hitDiceOf', { total: data.level })}</span>
         </p>
       </section>
     </div>

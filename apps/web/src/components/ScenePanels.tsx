@@ -1,7 +1,8 @@
 import type { ClientMessage, SceneSummary, SceneView } from '@dnd/protocol';
-import { LIGHTING_LABELS, LIGHTING_LEVELS, gridGeometry, type Grid, type Lighting } from '@dnd/rules';
+import { LIGHTING_LEVELS, gridGeometry, type Grid, type Lighting } from '@dnd/rules';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { api, errorMessage } from '../lib/api';
+import { useI18n } from '../lib/i18n';
 
 type Send = (msg: ClientMessage) => void;
 
@@ -23,6 +24,7 @@ interface ScenesPanelProps {
 }
 
 export function ScenesPanel({ campaignId, scenes, activeSceneId, openSceneId, send }: ScenesPanelProps) {
+  const { t } = useI18n();
   const [name, setName] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -68,7 +70,7 @@ export function ScenesPanel({ campaignId, scenes, activeSceneId, openSceneId, se
   };
 
   const remove = (scene: SceneSummary) => {
-    if (confirm(`Delete "${scene.name}" and its tokens?`)) send({ type: 'scene:delete', sceneId: scene.id });
+    if (confirm(t('scenes.confirmDelete', { name: scene.name }))) send({ type: 'scene:delete', sceneId: scene.id });
   };
 
   return (
@@ -83,7 +85,7 @@ export function ScenesPanel({ campaignId, scenes, activeSceneId, openSceneId, se
                   type="button"
                   className="scenes__name"
                   onClick={() => send({ type: 'scene:view', sceneId: s.id })}
-                  title="Open this scene"
+                  title={t('scenes.openTitle')}
                 >
                   {s.name}
                 </button>
@@ -92,21 +94,21 @@ export function ScenesPanel({ campaignId, scenes, activeSceneId, openSceneId, se
                     type="button"
                     className="badge badge--live"
                     onClick={() => send({ type: 'scene:activate', sceneId: null })}
-                    title="Players see this scene. Click to hide the map."
+                    title={t('scenes.liveTitle')}
                   >
-                    Live
+                    {t('scenes.live')}
                   </button>
                 ) : (
                   <button
                     type="button"
                     className="btn btn--ghost btn--sm"
                     onClick={() => send({ type: 'scene:activate', sceneId: s.id })}
-                    title="Show this scene to players and table screens"
+                    title={t('scenes.showTitle')}
                   >
-                    Show
+                    {t('scenes.show')}
                   </button>
                 )}
-                <button type="button" className="btn btn--ghost btn--sm" onClick={() => remove(s)} aria-label={`Delete ${s.name}`}>
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => remove(s)} aria-label={`${t('common.delete')} ${s.name}`}>
                   ✕
                 </button>
               </li>
@@ -116,32 +118,32 @@ export function ScenesPanel({ campaignId, scenes, activeSceneId, openSceneId, se
       )}
       {scenes.length > 0 && !adding ? (
         <button type="button" className="btn btn--sm btn--ghost scenes__add" onClick={() => setAdding(true)}>
-          + New scene
+          {t('scenes.newScene')}
         </button>
       ) : (
-      <form className="stack scenes__new" onSubmit={create}>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New scene name" maxLength={80} autoFocus={adding} />
-        <label className="file-input">
-          <input
-            ref={fileInput}
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          />
-          <span>{file ? file.name : 'Choose a map image (or leave empty for a blank grid)'}</span>
-        </label>
-        {error && <p className="form-error">{error}</p>}
-        <div className="button-row">
-          <button type="submit" className="btn" disabled={busy}>
-            {busy ? 'Uploading…' : 'Create scene'}
-          </button>
-          {adding && (
-            <button type="button" className="btn btn--ghost" onClick={() => setAdding(false)} disabled={busy}>
-              Cancel
+        <form className="stack scenes__new" onSubmit={create}>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('scenes.namePlaceholder')} maxLength={80} autoFocus={adding} />
+          <label className="file-input">
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            />
+            <span>{file ? file.name : t('scenes.chooseImage')}</span>
+          </label>
+          {error && <p className="form-error">{error}</p>}
+          <div className="button-row">
+            <button type="submit" className="btn" disabled={busy}>
+              {busy ? t('scenes.uploading') : t('scenes.create')}
             </button>
-          )}
-        </div>
-      </form>
+            {adding && (
+              <button type="button" className="btn btn--ghost" onClick={() => setAdding(false)} disabled={busy}>
+                {t('common.cancel')}
+              </button>
+            )}
+          </div>
+        </form>
       )}
     </div>
   );
@@ -193,6 +195,7 @@ interface SceneSettingsProps {
 }
 
 export function SceneSettings({ scene, isLive, send }: SceneSettingsProps) {
+  const { t, dnd } = useI18n();
   const [grid, setGrid] = useState<Grid>(scene.grid);
   const [name, setName] = useState(scene.name);
   const editing = useRef(false);
@@ -221,147 +224,148 @@ export function SceneSettings({ scene, isLive, send }: SceneSettingsProps) {
           if (name.trim() && name !== scene.name) send({ type: 'scene:update', sceneId: scene.id, name: name.trim() });
         }}
       >
-        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} aria-label="Scene name" className="plain" />
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} aria-label={t('scenes.namePlaceholder')} className="plain" />
         <button type="submit" className="btn btn--sm" disabled={!name.trim() || name === scene.name}>
-          Rename
+          {t('scenes.rename')}
         </button>
       </form>
-      {!isLive && <p className="hint">Only you can see this scene until you press Show.</p>}
+      {!isLive && <p className="hint">{t('scenes.notLiveHint')}</p>}
 
-      <EditSection title="Grid" meta={`${cols} × ${rows} · ${grid.feetPerCell} ft`}>
-      <div className="fields" onPointerDown={() => (editing.current = true)} onPointerUp={() => (editing.current = false)}>
-        <label className="field-row">
-          <span>Cells across</span>
-          <input
-            type="number"
-            min={1}
-            step={0.5}
-            value={cellsAcross}
-            onChange={(e) => {
-              const n = Number(e.target.value);
-              if (n > 0) update({ size: Math.round((scene.width / n) * 100) / 100 });
-            }}
-          />
-        </label>
-        <label className="field-row">
-          <span>Cell size (px)</span>
-          <input
-            type="number"
-            min={8}
-            step={0.5}
-            value={grid.size}
-            onChange={(e) => {
-              const size = Number(e.target.value);
-              if (size >= 8) update({ size });
-            }}
-          />
-        </label>
-        <label className="field-row">
-          <span>Shift X</span>
-          <input
-            type="range"
-            min={0}
-            max={Math.floor(grid.size)}
-            step={0.5}
-            value={grid.offsetX}
-            onChange={(e) => update({ offsetX: Number(e.target.value) })}
-          />
-        </label>
-        <label className="field-row">
-          <span>Shift Y</span>
-          <input
-            type="range"
-            min={0}
-            max={Math.floor(grid.size)}
-            step={0.5}
-            value={grid.offsetY}
-            onChange={(e) => update({ offsetY: Number(e.target.value) })}
-          />
-        </label>
-        <label className="field-row">
-          <span>Feet per cell</span>
-          <input
-            type="number"
-            min={1}
-            max={100}
-            value={grid.feetPerCell}
-            onChange={(e) => {
-              const feetPerCell = Math.round(Number(e.target.value));
-              if (feetPerCell >= 1) update({ feetPerCell });
-            }}
-          />
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={grid.visible} onChange={(e) => update({ visible: e.target.checked })} />
-          Show grid lines
-        </label>
-        <p className="hint">
-          {cols} × {rows} cells. Changing the cell count resets fog; walls and terrain stay anchored to the top-left cell.
-        </p>
-      </div>
+      <EditSection title={t('scenes.grid')} meta={`${cols} × ${rows} · ${grid.feetPerCell} ${t('common.ft')}`}>
+        <div className="fields" onPointerDown={() => (editing.current = true)} onPointerUp={() => (editing.current = false)}>
+          <label className="field-row">
+            <span>{t('scenes.cellsAcross')}</span>
+            <input
+              type="number"
+              min={1}
+              step={0.5}
+              value={cellsAcross}
+              onChange={(e) => {
+                const n = Number(e.target.value);
+                if (n > 0) update({ size: Math.round((scene.width / n) * 100) / 100 });
+              }}
+            />
+          </label>
+          <label className="field-row">
+            <span>{t('scenes.cellSize')}</span>
+            <input
+              type="number"
+              min={8}
+              step={0.5}
+              value={grid.size}
+              onChange={(e) => {
+                const size = Number(e.target.value);
+                if (size >= 8) update({ size });
+              }}
+            />
+          </label>
+          <label className="field-row">
+            <span>{t('scenes.shiftX')}</span>
+            <input
+              type="range"
+              min={0}
+              max={Math.floor(grid.size)}
+              step={0.5}
+              value={grid.offsetX}
+              onChange={(e) => update({ offsetX: Number(e.target.value) })}
+            />
+          </label>
+          <label className="field-row">
+            <span>{t('scenes.shiftY')}</span>
+            <input
+              type="range"
+              min={0}
+              max={Math.floor(grid.size)}
+              step={0.5}
+              value={grid.offsetY}
+              onChange={(e) => update({ offsetY: Number(e.target.value) })}
+            />
+          </label>
+          <label className="field-row">
+            <span>{t('scenes.feetPerCell')}</span>
+            <input
+              type="number"
+              min={1}
+              max={100}
+              value={grid.feetPerCell}
+              onChange={(e) => {
+                const feetPerCell = Math.round(Number(e.target.value));
+                if (feetPerCell >= 1) update({ feetPerCell });
+              }}
+            />
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={grid.visible} onChange={(e) => update({ visible: e.target.checked })} />
+            {t('scenes.showGrid')}
+          </label>
+          <p className="hint">{t('scenes.gridHint', { cols, rows })}</p>
+        </div>
       </EditSection>
 
-      <EditSection title="Fog of war" meta={scene.fogEnabled ? 'On' : 'Off'}>
-      <div className="fields">
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={scene.fogEnabled}
-            onChange={(e) => send({ type: 'scene:update', sceneId: scene.id, fogEnabled: e.target.checked })}
-          />
-          Hide unexplored areas from players
-        </label>
-        {scene.fogEnabled && (
-          <div className="button-row">
-            <button type="button" className="btn btn--sm" onClick={() => send({ type: 'fog:fill', sceneId: scene.id, reveal: false })}>
-              Cover all
-            </button>
-            <button type="button" className="btn btn--sm" onClick={() => send({ type: 'fog:fill', sceneId: scene.id, reveal: true })}>
-              Reveal all
-            </button>
-          </div>
-        )}
-      </div>
-      </EditSection>
-
-      <EditSection title="Lighting & vision" meta={`${LIGHTING_LABELS[scene.vision.lighting]}${scene.vision.enabled ? ' · token vision' : ''}`}>
-      <div className="fields">
-        <label className="field-row">
-          <span>Light</span>
-          <select
-            value={scene.vision.lighting}
-            onChange={(e) => send({ type: 'vision:scene', sceneId: scene.id, lighting: e.target.value as Lighting })}
-          >
-            {LIGHTING_LEVELS.map((l) => (
-              <option key={l} value={l}>
-                {LIGHTING_LABELS[l]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={scene.vision.enabled}
-            onChange={(e) => send({ type: 'vision:scene', sceneId: scene.id, enabled: e.target.checked })}
-          />
-          Token vision: players see only what their tokens see
-        </label>
-        {scene.vision.enabled && (
+      <EditSection title={t('scenes.fogOfWar')} meta={scene.fogEnabled ? t('common.on') : t('common.off')}>
+        <div className="fields">
           <label className="check">
             <input
               type="checkbox"
-              checked={scene.vision.dynamicFog && scene.fogEnabled}
-              onChange={(e) => send({ type: 'vision:scene', sceneId: scene.id, dynamicFog: e.target.checked })}
+              checked={scene.fogEnabled}
+              onChange={(e) => send({ type: 'scene:update', sceneId: scene.id, fogEnabled: e.target.checked })}
             />
-            Dynamic fog: reveal what players see
+            {t('scenes.fogCheck')}
           </label>
-        )}
-        <p className="hint">
-          Walls, closed doors and solid rock block sight. Set light sources and darkvision on tokens; characters bring their own
-          darkvision.{scene.vision.enabled && ' Dynamic fog turns fog of war on and keeps explored areas mapped.'}
-        </p>
-      </div>
+          {scene.fogEnabled && (
+            <div className="button-row">
+              <button type="button" className="btn btn--sm" onClick={() => send({ type: 'fog:fill', sceneId: scene.id, reveal: false })}>
+                {t('scenes.coverAll')}
+              </button>
+              <button type="button" className="btn btn--sm" onClick={() => send({ type: 'fog:fill', sceneId: scene.id, reveal: true })}>
+                {t('scenes.revealAll')}
+              </button>
+            </div>
+          )}
+        </div>
+      </EditSection>
+
+      <EditSection
+        title={t('scenes.lightingVision')}
+        meta={`${dnd.lighting(scene.vision.lighting)}${scene.vision.enabled ? ` · ${t('scenes.tokenVisionTag')}` : ''}`}
+      >
+        <div className="fields">
+          <label className="field-row">
+            <span>{t('scenes.light')}</span>
+            <select
+              value={scene.vision.lighting}
+              onChange={(e) => send({ type: 'vision:scene', sceneId: scene.id, lighting: e.target.value as Lighting })}
+            >
+              {LIGHTING_LEVELS.map((l) => (
+                <option key={l} value={l}>
+                  {dnd.lighting(l)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={scene.vision.enabled}
+              onChange={(e) => send({ type: 'vision:scene', sceneId: scene.id, enabled: e.target.checked })}
+            />
+            {t('scenes.tokenVisionCheck')}
+          </label>
+          {scene.vision.enabled && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={scene.vision.dynamicFog && scene.fogEnabled}
+                onChange={(e) => send({ type: 'vision:scene', sceneId: scene.id, dynamicFog: e.target.checked })}
+              />
+              {t('scenes.dynamicFogCheck')}
+            </label>
+          )}
+          <p className="hint">
+            {t('scenes.visionHint')}
+            {scene.vision.enabled && t('scenes.dynamicFogHint')}
+          </p>
+        </div>
       </EditSection>
     </div>
   );

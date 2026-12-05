@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useI18n } from '../lib/i18n';
 
 interface ShortcutItem {
   keys: string[];
@@ -11,6 +12,8 @@ interface Props {
 }
 
 export function ShortcutsModal({ isGm, onClose }: Props) {
+  const { t } = useI18n();
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' || e.key === '?') {
@@ -24,25 +27,25 @@ export function ShortcutsModal({ isGm, onClose }: Props) {
 
   const groups: { title: string; items: ShortcutItem[] }[] = [
     {
-      title: 'Navigation',
+      title: t('shortcuts.navigation'),
       items: [
-        { keys: ['⌘/Ctrl', 'K'], label: 'Quick search compendium & wiki' },
-        { keys: ['1', '–', '5'], label: 'Switch tabs (Map, Characters, Combat, Handouts, Compendium)' },
-        { keys: ['['], label: isGm ? 'Toggle left sidebar (Scenes / Party / Sound)' : 'Toggle Party sidebar' },
-        { keys: [']'], label: 'Toggle Dice & Log sidebar' },
-        { keys: ['?'], label: 'Show or hide shortcuts' },
+        { keys: ['⌘/Ctrl', 'K'], label: t('shortcuts.quickSearch') },
+        { keys: ['1', '–', '5'], label: t('shortcuts.switchTabs') },
+        { keys: ['['], label: isGm ? t('shortcuts.toggleLeftGm') : t('shortcuts.toggleLeftPlayer') },
+        { keys: [']'], label: t('shortcuts.toggleRight') },
+        { keys: ['?'], label: t('shortcuts.showHide') },
       ],
     },
     {
-      title: 'Battle Map',
+      title: t('shortcuts.battleMap'),
       items: [
-        { keys: ['V'], label: 'Move & select tokens' },
-        { keys: ['M'], label: 'Measure distance' },
-        { keys: ['P'], label: 'Ping location' },
-        { keys: ['A'], label: 'Area of effect template' },
-        { keys: ['F'], label: 'Fit map to view' },
-        { keys: ['Esc'], label: 'Deselect token or close popup' },
-        ...(isGm ? [{ keys: ['Del'], label: 'Remove selected token or template' }] : []),
+        { keys: ['V'], label: t('shortcuts.move') },
+        { keys: ['M'], label: t('shortcuts.measure') },
+        { keys: ['P'], label: t('shortcuts.ping') },
+        { keys: ['A'], label: t('shortcuts.area') },
+        { keys: ['F'], label: t('shortcuts.fit') },
+        { keys: ['Esc'], label: t('shortcuts.esc') },
+        ...(isGm ? [{ keys: ['Del'], label: t('shortcuts.del') }] : []),
       ],
     },
   ];
@@ -50,10 +53,10 @@ export function ShortcutsModal({ isGm, onClose }: Props) {
   return (
     <>
       <div className="qs-backdrop" onClick={onClose} aria-hidden="true" />
-      <div className="shortcuts-modal" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+      <div className="shortcuts-modal" role="dialog" aria-modal="true" aria-label={t('shortcuts.title')}>
         <header className="shortcuts-modal__head">
-          <h2>Keyboard shortcuts</h2>
-          <button type="button" className="kb-icon-btn" onClick={onClose} aria-label="Close shortcuts">
+          <h2>{t('shortcuts.title')}</h2>
+          <button type="button" className="kb-icon-btn" onClick={onClose} aria-label={t('common.close')}>
             ✕
           </button>
         </header>

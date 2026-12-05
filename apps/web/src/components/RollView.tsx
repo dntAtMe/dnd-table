@@ -1,4 +1,5 @@
 import type { RollResult } from '@dnd/rules';
+import { useI18n } from '../lib/i18n';
 
 function dieClass(value: number, sides: number, dropped: boolean): string {
   const classes = ['die'];
@@ -10,6 +11,7 @@ function dieClass(value: number, sides: number, dropped: boolean): string {
 
 /** Shows each die (dropped dice struck through), modifiers, and the total. */
 export function RollView({ roll, size = 'md' }: { roll: RollResult; size?: 'md' | 'lg' }) {
+  const { t } = useI18n();
   return (
     <div className={`roll roll--${size}${roll.natural ? ` roll--${roll.natural}` : ''}`}>
       <div className="roll__breakdown">
@@ -32,7 +34,7 @@ export function RollView({ roll, size = 'md' }: { roll: RollResult; size?: 'md' 
         <span className="roll__eq">=</span>
       </div>
       <div className="roll__total">{roll.total}</div>
-      {roll.natural && <div className="roll__natural">{roll.natural === 'crit' ? 'Natural 20!' : 'Natural 1'}</div>}
+      {roll.natural && <div className="roll__natural">{roll.natural === 'crit' ? t('roll.nat20') : t('roll.nat1')}</div>}
     </div>
   );
 }

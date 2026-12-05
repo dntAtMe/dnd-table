@@ -1,6 +1,7 @@
 import type { CharacterRecord, ClientMessage, CombatView, CombatantView, SceneView } from '@dnd/protocol';
 import { SRD_ATTRIBUTION, encounterBudget, encounterDifficulty, type MonsterDef } from '@dnd/rules';
 import { useState, type FormEvent } from 'react';
+import { useI18n, type MessageKey } from '../../lib/i18n';
 import { InitiativeTracker } from './InitiativeTracker';
 import { MonsterBrowser } from './MonsterBrowser';
 import { StatBlock } from './StatBlock';
@@ -22,18 +23,19 @@ interface Props {
 
 /** The combat view: initiative tracker, plus monster browser, stat blocks and party/token adders for the GM. */
 export function CombatPanel({ combat, isGm, userId, characters, scene, send }: Props) {
+  const { t } = useI18n();
   if (!combat) {
     return (
       <div className="combat-panel combat-panel--idle">
         <div className="map-empty">
-          <p>{isGm ? 'No combat running.' : 'No combat right now.'}</p>
+          <p>{isGm ? t('combat.noCombatGm') : t('combat.noCombatPlayer')}</p>
           {isGm && (
             <div className="combat-panel__start">
               <button type="button" className="btn btn--primary" onClick={() => send({ type: 'combat:start', fromScene: true })} disabled={!scene || scene.tokens.length === 0}>
-                Start with this map's tokens{scene ? ` (${scene.tokens.length})` : ''}
+                {scene ? t('combat.startWithTokens', { count: scene.tokens.length }) : t('combat.startWithTokensNone')}
               </button>
               <button type="button" className="btn" onClick={() => send({ type: 'combat:start' })}>
-                Start empty
+                {t('combat.startEmpty')}
               </button>
             </div>
           )}
@@ -52,6 +54,7 @@ export function CombatPanel({ combat, isGm, userId, characters, scene, send }: P
 }
 
 function GmCombat({ combat, characters, scene, send }: { combat: CombatView; characters: CharacterRecord[]; scene: SceneView | null; send: Send }) {
+  const { t } = useI18n();
   const monsters = useMonsters();
   const [tab, setTab] = useState<SideTab>('monsters');
   const [selected, setSelected] = useState<CombatantView | null>(null);
@@ -70,15 +73,15 @@ function GmCombat({ combat, characters, scene, send }: { combat: CombatView; cha
         <Difficulty combat={combat} characters={characters} monsters={monsters} />
       </div>
       <aside className="combat-panel__side">
-        <div className="segmented segmented--full" role="tablist" aria-label="Combat tools">
+        <div className="segmented segmented--full" role="tablist" aria-label={t('nav.combat')}>
           <button type="button" role="tab" aria-selected={tab === 'monsters'} className={tab === 'monsters' ? 'is-active' : ''} onClick={() => setTab('monsters')}>
-            Monsters
+            {t('combat.monsters')}
           </button>
           <button type="button" role="tab" aria-selected={tab === 'add'} className={tab === 'add' ? 'is-active' : ''} onClick={() => setTab('add')}>
-            Party
+            {t('nav.party')}
           </button>
           <button type="button" role="tab" aria-selected={tab === 'stats'} className={tab === 'stats' ? 'is-active' : ''} onClick={() => setTab('stats')} disabled={!selectedMonster}>
-            Stat block
+            {t('token.statBlock')}
           </button>
         </div>
         {tab === 'monsters' &&
@@ -88,7 +91,7 @@ function GmCombat({ combat, characters, scene, send }: { combat: CombatView; cha
               {browsing && <AddMonster key={browsing.id} monster={browsing} hasMap={Boolean(scene)} send={send} />}
             </>
           ) : (
-            <p className="muted">Loading monsters…</p>
+            <p className="muted">{t('combat.loadingMonsters')}</p>
           ))}
         {tab === 'add' && <AddOthers combat={combat} characters={characters} scene={scene} send={send} />}
         {tab === 'stats' && selectedMonster && selected && <StatBlock key={selected.id} monster={selectedMonster} name={selected.name} send={send} />}
@@ -99,6 +102,7 @@ function GmCombat({ combat, characters, scene, send }: { combat: CombatView; cha
 }
 
 function AddMonster({ monster, hasMap, send }: { monster: MonsterDef; hasMap: boolean; send: Send }) {
+  const { t } = useI18n();
   const [count, setCount] = useState(1);
   const [hidden, setHidden] = useState(false);
   const [placeToken, setPlaceToken] = useState(hasMap);
@@ -112,32 +116,32 @@ function AddMonster({ monster, hasMap, send }: { monster: MonsterDef; hasMap: bo
   return (
     <div className="add-monster">
       <form className="add-monster__form" onSubmit={add}>
-        <div className="stepper" aria-label="How many">
-          <button type="button" onClick={() => setCount((n) => Math.max(1, n - 1))} aria-label="Fewer">
+        <div className="stepper" aria-label={t('common.add')}>
+          <button type="button" onClick={() => setCount((n) => Math.max(1, n - 1))} aria-label="−">
             −
           </button>
           <output>{count}</output>
-          <button type="button" onClick={() => setCount((n) => Math.min(20, n + 1))} aria-label="More">
+          <button type="button" onClick={() => setCount((n) => Math.min(20, n + 1))} aria-label="+">
             +
           </button>
         </div>
         <button type="submit" className="btn btn--primary btn--sm">
-          Add {count > 1 ? `${count} × ` : ''}
+          {t('common.add')} {count > 1 ? `${count} × ` : ''}
           {monster.name}
         </button>
       </form>
       <div className="add-monster__options">
         <label className="check">
           <input type="checkbox" checked={placeToken && hasMap} disabled={!hasMap} onChange={(e) => setPlaceToken(e.target.checked)} />
-          Place tokens on the map
+          {t('combat.placeTokens')}
         </label>
         <label className="check">
           <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} />
-          Hidden from players
+          {t('token.hiddenFromPlayers')}
         </label>
         <label className="check">
           <input type="checkbox" checked={rollHp} onChange={(e) => setRollHp(e.target.checked)} />
-          Roll HP ({monster.hpFormula}) instead of {monster.hp}
+          {t('combat.rollHp', { formula: monster.hpFormula, hp: monster.hp })}
         </label>
       </div>
       <StatBlock monster={monster} send={send} />
@@ -146,15 +150,16 @@ function AddMonster({ monster, hasMap, send }: { monster: MonsterDef; hasMap: bo
 }
 
 function AddOthers({ combat, characters, scene, send }: { combat: CombatView; characters: CharacterRecord[]; scene: SceneView | null; send: Send }) {
+  const { t } = useI18n();
   const [name, setName] = useState('');
   const inFight = (pred: (c: CombatantView) => boolean) => combat.combatants.some(pred);
   const party = characters.filter((ch) => !inFight((c) => c.characterId === ch.id));
-  const tokens = (scene?.tokens ?? []).filter((t) => !inFight((c) => c.tokenId === t.id || (t.characterId !== null && c.characterId === t.characterId)));
+  const tokens = (scene?.tokens ?? []).filter((tok) => !inFight((c) => c.tokenId === tok.id || (tok.characterId !== null && c.characterId === tok.characterId)));
   const add = (source: Extract<ClientMessage, { type: 'combat:add' }>['source']) => send({ type: 'combat:add', source });
 
   return (
     <div className="add-others">
-      <h4 className="panel__title">Party</h4>
+      <h4 className="panel__title">{t('nav.party')}</h4>
       {party.length ? (
         <div className="add-others__list">
           {party.map((ch) => (
@@ -165,30 +170,30 @@ function AddOthers({ combat, characters, scene, send }: { combat: CombatView; ch
           ))}
           {party.length > 1 && (
             <button type="button" className="btn btn--sm btn--ghost" onClick={() => party.forEach((ch) => add({ kind: 'character', characterId: ch.id }))}>
-              Add everyone
+              {t('combat.addEveryone')}
             </button>
           )}
         </div>
       ) : (
-        <p className="hint">Every character is in the fight.</p>
+        <p className="hint">{t('combat.allCharsInFight')}</p>
       )}
 
-      <h4 className="panel__title">Tokens on this map</h4>
+      <h4 className="panel__title">{t('combat.tokensOnMap')}</h4>
       {tokens.length ? (
         <div className="add-others__list">
-          {tokens.map((t) => (
-            <button key={t.id} type="button" className="btn btn--sm" onClick={() => add({ kind: 'token', tokenId: t.id })}>
-              <span className="character-chip__dot" style={{ background: t.color }} />
-              {t.name}
-              {t.hidden && <span className="badge badge--hidden">Hidden</span>}
+          {tokens.map((tok) => (
+            <button key={tok.id} type="button" className="btn btn--sm" onClick={() => add({ kind: 'token', tokenId: tok.id })}>
+              <span className="character-chip__dot" style={{ background: tok.color }} />
+              {tok.name}
+              {tok.hidden && <span className="badge badge--hidden">{t('common.hidden')}</span>}
             </button>
           ))}
         </div>
       ) : (
-        <p className="hint">{scene ? 'Every token on this map is in the fight.' : 'Open a scene to add its tokens.'}</p>
+        <p className="hint">{scene ? t('combat.allTokensInFight') : t('combat.openSceneForTokens')}</p>
       )}
 
-      <h4 className="panel__title">Other</h4>
+      <h4 className="panel__title">{t('combat.other')}</h4>
       <form
         className="inline-form"
         onSubmit={(e) => {
@@ -198,17 +203,25 @@ function AddOthers({ combat, characters, scene, send }: { combat: CombatView; ch
           setName('');
         }}
       >
-        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="e.g. Lair action" aria-label="Combatant name" />
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder={t('combat.lairPlaceholder')} aria-label={t('combat.other')} />
         <button type="submit" className="btn" disabled={!name.trim()}>
-          Add
+          {t('common.add')}
         </button>
       </form>
     </div>
   );
 }
 
+const DIFF_KEYS: Record<string, MessageKey> = {
+  low: 'combat.diff.low',
+  moderate: 'combat.diff.moderate',
+  high: 'combat.diff.high',
+  'beyond high': 'combat.diff.beyond-high',
+};
+
 /** 2024 encounter difficulty: monster XP against the party's XP budget. */
 function Difficulty({ combat, characters, monsters }: { combat: CombatView; characters: CharacterRecord[]; monsters: Record<string, MonsterDef> | null }) {
+  const { t } = useI18n();
   const levels = combat.combatants.flatMap((c) => {
     const ch = c.characterId ? characters.find((x) => x.id === c.characterId) : undefined;
     return ch ? [ch.data.level] : [];
@@ -217,13 +230,13 @@ function Difficulty({ combat, characters, monsters }: { combat: CombatView; char
   if (levels.length === 0 || xp === 0) return null;
   const budget = encounterBudget(levels);
   const difficulty = encounterDifficulty(levels, xp);
+  const diffKey = DIFF_KEYS[difficulty] ?? 'combat.diff.moderate';
   return (
     <div className={`difficulty difficulty--${difficulty.replace(' ', '-')}`}>
-      <span className="stat-label">Encounter</span>
-      <strong>{difficulty === 'beyond high' ? 'Beyond High' : difficulty[0]!.toUpperCase() + difficulty.slice(1)}</strong>
+      <span className="stat-label">{t('combat.encounter')}</span>
+      <strong>{t(diffKey)}</strong>
       <span className="muted">
-        {xp.toLocaleString()} XP vs. budget Low {budget.low.toLocaleString()} · Moderate {budget.moderate.toLocaleString()} · High {budget.high.toLocaleString()} (
-        {levels.length} {levels.length === 1 ? 'character' : 'characters'})
+        {xp.toLocaleString()} XP ({t('combat.diff.low')} {budget.low.toLocaleString()} · {t('combat.diff.moderate')} {budget.moderate.toLocaleString()} · {t('combat.diff.high')} {budget.high.toLocaleString()})
       </span>
     </div>
   );

@@ -1,6 +1,7 @@
-import { WIKI_CATEGORIES, WIKI_CATEGORY_LABELS, type WikiCategory } from '@dnd/protocol';
+import { WIKI_CATEGORIES, type WikiCategory } from '@dnd/protocol';
 import { normalize } from '@dnd/rules';
 import { useEffect, useMemo, useState } from 'react';
+import { useI18n } from '../../lib/i18n';
 import { WikiEditor } from './WikiEditor';
 import { WikiPageView, audienceLabel } from './WikiPageView';
 import { findPageByName, isPageNew, markWikiSeen, useWiki, useWikiOpenRequest, type WikiPage } from './wikiStore';
@@ -15,6 +16,7 @@ let handledRequest = 0;
  * so it can be dropped into any view.
  */
 export function WikiPanel({ active = true }: { /** Whether it is on screen; pages only count as seen while it is. */ active?: boolean }) {
+  const { t, dnd } = useI18n();
   const wiki = useWiki();
   const { pages, isGm, members } = wiki;
   const [selected, setSelected] = useState<string | null>(null);
@@ -66,11 +68,11 @@ export function WikiPanel({ active = true }: { /** Whether it is on screen; page
   }, [active, current]);
 
   const haystacks = useMemo(
-    () => new Map(pages.map((p) => [p.id, normalize([p.title, ...p.aliases, ...p.tags, WIKI_CATEGORY_LABELS[p.category], p.body].join(' '))])),
-    [pages],
+    () => new Map(pages.map((p) => [p.id, normalize([p.title, ...p.aliases, ...p.tags, dnd.wikiCategory(p.category), p.body].join(' '))])),
+    [pages, dnd],
   );
   const tokens = normalize(query).split(' ').filter(Boolean);
-  const filtered = pages.filter((p) => (!category || p.category === category) && tokens.every((t) => haystacks.get(p.id)!.includes(t)));
+  const filtered = pages.filter((p) => (!category || p.category === category) && tokens.every((tk) => haystacks.get(p.id)!.includes(tk)));
   const byTitle = (a: WikiPage, b: WikiPage) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' });
   const groups = WIKI_CATEGORIES.map((c) => [c, filtered.filter((p) => p.category === c).sort(byTitle)] as const).filter(([, list]) => list.length > 0);
   const present = WIKI_CATEGORIES.filter((c) => pages.some((p) => p.category === c));
@@ -81,57 +83,53 @@ export function WikiPanel({ active = true }: { /** Whether it is on screen; page
     <div className={`wiki${open ? ' wiki--open' : ''}`}>
       <div className="wiki__side">
         <div className="wiki__head">
-          <h2>Wiki</h2>
+          <h2>{t('wiki.title')}</h2>
           {isGm && (
             <button type="button" className="btn btn--sm btn--primary" onClick={() => setCreating('')}>
-              New page
+              {t('wiki.newPage')}
             </button>
           )}
         </div>
         {pages.length > 0 && (
-          <input type="search" className="wiki__search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filter pages, tags, text…" aria-label="Filter pages" />
+          <input type="search" className="wiki__search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('wiki.filterPlaceholder')} aria-label={t('wiki.filterPlaceholder')} />
         )}
         {present.length > 1 && (
-          <div className="chips wiki__cats" role="group" aria-label="Category">
+          <div className="chips wiki__cats" role="group" aria-label={t('wiki.categoryLabel')}>
             <button type="button" className={`chip${category === null ? ' chip--on' : ''}`} aria-pressed={category === null} onClick={() => setCategory(null)}>
-              All
+              {t('common.all')}
             </button>
             {present.map((c) => (
               <button key={c} type="button" className={`chip${category === c ? ' chip--on' : ''}`} aria-pressed={category === c} onClick={() => setCategory(category === c ? null : c)}>
-                {WIKI_CATEGORY_LABELS[c]}
+                {dnd.wikiCategory(c)}
               </button>
             ))}
           </div>
         )}
 
         {pages.length === 0 ? (
-          <p className="hint">
-            {isGm
-              ? 'Your campaign notes: NPCs, places, factions, lore and session recaps. Link them with [[Title]]; share each page with everyone, some players, or nobody.'
-              : 'Nothing yet. Pages the GM shares with you (people, places, lore) will appear here.'}
-          </p>
+          <p className="hint">{isGm ? t('wiki.emptyGm') : t('wiki.emptyPlayer')}</p>
         ) : (
-          <nav className="wiki__groups" aria-label="Pages">
+          <nav className="wiki__groups" aria-label={t('wiki.title')}>
             {groups.map(([c, list]) => (
               <section key={c} className="wiki__group">
                 <h3 className="wiki__group-title">
-                  {WIKI_CATEGORY_LABELS[c]} <span className="muted">{list.length}</span>
+                  {dnd.wikiCategory(c)} <span className="muted">{list.length}</span>
                 </h3>
                 <ul className="wiki__list">
                   {list.map((p) => (
                     <li key={p.id}>
-                      <PageItem page={p} active={p.id === selected} isNew={isPageNew(p, wiki)} audience={isGm ? audienceLabel(p, members) : undefined} onOpen={() => go(p.id)} />
+                      <PageItem page={p} active={p.id === selected} isNew={isPageNew(p, wiki)} audience={isGm ? audienceLabel(p, members, t) : undefined} onOpen={() => go(p.id)} />
                     </li>
                   ))}
                 </ul>
               </section>
             ))}
-            {groups.length === 0 && <p className="hint">No pages match.</p>}
+            {groups.length === 0 && <p className="hint">{t('wiki.noMatch')}</p>}
           </nav>
         )}
         {isGm && query.trim() && !exact && (
           <button type="button" className="btn btn--sm wiki__create-from-search" onClick={() => setCreating(query.trim())}>
-            Create page "{query.trim()}"
+            {t('wiki.createFromSearch', { title: query.trim() })}
           </button>
         )}
       </div>
@@ -140,7 +138,7 @@ export function WikiPanel({ active = true }: { /** Whether it is on screen; page
         {creating !== null ? (
           <>
             <button type="button" className="btn btn--ghost btn--sm wiki__back" onClick={close}>
-              ← All pages
+              {t('wiki.allPages')}
             </button>
             <WikiEditor key={`new:${creating}`} initialTitle={creating} onClose={() => setCreating(null)} />
           </>
@@ -148,11 +146,11 @@ export function WikiPanel({ active = true }: { /** Whether it is on screen; page
           <>
             <div className="wiki__nav">
               <button type="button" className="btn btn--ghost btn--sm wiki__back" onClick={close}>
-                ← All pages
+                {t('wiki.allPages')}
               </button>
               {history.length > 0 && !editing && (
-                <button type="button" className="btn btn--ghost btn--sm" onClick={back} title={`Back to ${pages.find((p) => p.id === history[history.length - 1])?.title ?? 'the previous page'}`}>
-                  ← Back
+                <button type="button" className="btn btn--ghost btn--sm" onClick={back}>
+                  ← {t('common.back')}
                 </button>
               )}
             </div>
@@ -164,15 +162,15 @@ export function WikiPanel({ active = true }: { /** Whether it is on screen; page
                 page={current}
                 onNavigate={(id) => go(id)}
                 onEdit={isGm ? () => setEditing(true) : undefined}
-                onTag={(t) => {
-                  setQuery(t);
+                onTag={(tag) => {
+                  setQuery(tag);
                   setCategory(null);
                 }}
               />
             )}
           </>
         ) : (
-          pages.length > 0 && <p className="hint wiki__placeholder">Choose a page to read it.</p>
+          pages.length > 0 && <p className="hint wiki__placeholder">{t('wiki.choosePrompt')}</p>
         )}
       </div>
     </div>
@@ -192,7 +190,7 @@ function PageItem({ page, active, isNew, audience, onOpen }: { page: WikiPage; a
           </span>
         )}
       </span>
-      {isNew && <span className="wiki-item__new" aria-label="new or updated" title="New or updated" />}
+      {isNew && <span className="wiki-item__new" aria-label="new or updated" />}
     </button>
   );
 }

@@ -1,5 +1,6 @@
 import { formatCr, type MonsterDef } from '@dnd/rules';
 import { useMemo, useState } from 'react';
+import { useI18n } from '../../lib/i18n';
 import { MaybeLink } from '../knowledge/EntityLink';
 import './combat.css';
 
@@ -13,6 +14,7 @@ interface Props {
 
 /** Searchable SRD bestiary with a challenge rating range. */
 export function MonsterBrowser({ monsters, selectedId, onSelect }: Props) {
+  const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [crMin, setCrMin] = useState(0);
   const [crMax, setCrMax] = useState(30);
@@ -26,10 +28,10 @@ export function MonsterBrowser({ monsters, selectedId, onSelect }: Props) {
 
   return (
     <div className="monster-browser">
-      <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search monsters or types (e.g. goblin, undead)" aria-label="Search monsters" />
+      <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('combat.searchMonsters')} aria-label={t('combat.monsters')} />
       <div className="monster-browser__filters">
         <label className="field-row">
-          <span>CR from</span>
+          <span>{t('combat.crFrom')}</span>
           <select value={crMin} onChange={(e) => setCrMin(Number(e.target.value))}>
             {crs.map((cr) => (
               <option key={cr} value={cr}>
@@ -39,7 +41,7 @@ export function MonsterBrowser({ monsters, selectedId, onSelect }: Props) {
           </select>
         </label>
         <label className="field-row">
-          <span>to</span>
+          <span>{t('combat.crTo')}</span>
           <select value={crMax} onChange={(e) => setCrMax(Number(e.target.value))}>
             {crs.map((cr) => (
               <option key={cr} value={cr}>
@@ -48,7 +50,7 @@ export function MonsterBrowser({ monsters, selectedId, onSelect }: Props) {
             ))}
           </select>
         </label>
-        <span className="muted">{results.length} found</span>
+        <span className="muted">{t('combat.found', { count: results.length })}</span>
       </div>
       <ul className="monster-browser__list">
         {results.slice(0, MAX_RESULTS).map((m) => (
@@ -63,13 +65,13 @@ export function MonsterBrowser({ monsters, selectedId, onSelect }: Props) {
                 CR {formatCr(m.cr)} · {m.size} {m.type}
               </span>
               <span className="monster-browser__stats">
-                AC {m.ac} · HP {m.hp}
+                {t('sheet.ac')} {m.ac} · {t('sheet.hp')} {m.hp}
               </span>
             </button>
           </li>
         ))}
       </ul>
-      {results.length > MAX_RESULTS && <p className="hint">{results.length - MAX_RESULTS} more: refine the search.</p>}
+      {results.length > MAX_RESULTS && <p className="hint">{t('combat.moreRefine', { count: results.length - MAX_RESULTS })}</p>}
     </div>
   );
 }

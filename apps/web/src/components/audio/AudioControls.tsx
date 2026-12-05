@@ -1,5 +1,6 @@
 import type { AudioState } from '@dnd/protocol';
 import { useEffect, useRef, useState } from 'react';
+import { useI18n } from '../../lib/i18n';
 import type { AudioPrefs } from './useAmbientAudio';
 import './audio.css';
 
@@ -31,12 +32,13 @@ export function playingNames(audio: AudioState): string[] {
 
 /** Small "now playing" chip, e.g. for the table screen header. */
 export function NowPlaying({ audio, muted, onToggle }: { audio: AudioState; muted: boolean; onToggle?: () => void }) {
+  const { t } = useI18n();
   const names = playingNames(audio);
   if (names.length === 0) return null;
   const Tag = onToggle ? 'button' : 'span';
   return (
     <Tag
-      {...(onToggle && { type: 'button' as const, onClick: onToggle, title: muted ? 'Sound is off on this screen. Click to turn it on.' : 'Click to mute this screen' })}
+      {...(onToggle && { type: 'button' as const, onClick: onToggle, title: muted ? t('audio.unmuteTitle') : t('audio.muteTitle') })}
       className={`now-playing${muted ? ' now-playing--muted' : ''}`}
     >
       <NoteIcon />
@@ -48,10 +50,11 @@ export function NowPlaying({ audio, muted, onToggle }: { audio: AudioState; mute
 
 /** The browser blocked autoplay: one tap fixes it. */
 export function AudioUnlockPrompt({ onUnlock, className = '' }: { onUnlock: () => void; className?: string }) {
+  const { t } = useI18n();
   return (
     <button type="button" className={`audio-unlock ${className}`} onClick={() => onUnlock()}>
       <SpeakerIcon on />
-      Tap to enable audio
+      {t('audio.tapToEnable')}
     </button>
   );
 }
@@ -68,6 +71,7 @@ interface AudioControlProps {
 
 /** Topbar speaker button with a popover: opt in/out on this device, volume and what's playing. */
 export function AudioControl({ audio, prefs, setPrefs, unlock, label }: AudioControlProps) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const names = playingNames(audio);
@@ -93,13 +97,13 @@ export function AudioControl({ audio, prefs, setPrefs, unlock, label }: AudioCon
         className={`audio-control__button${prefs.enabled ? ' is-on' : ''}`}
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        aria-label={`Audio: ${prefs.enabled ? 'on' : 'off'}${names.length ? `, playing ${names.join(', ')}` : ''}`}
+        aria-label={`${t('nav.sound')}: ${prefs.enabled ? t('common.on') : t('common.off')}${names.length ? `, ${names.join(', ')}` : ''}`}
       >
         <SpeakerIcon on={prefs.enabled} />
         {names.length > 0 && <span className="audio-control__dot" aria-hidden="true" />}
       </button>
       {open && (
-        <div className="audio-control__panel" role="dialog" aria-label="Audio">
+        <div className="audio-control__panel" role="dialog" aria-label={t('nav.sound')}>
           <label className="check">
             <input
               type="checkbox"
@@ -112,7 +116,7 @@ export function AudioControl({ audio, prefs, setPrefs, unlock, label }: AudioCon
             {label}
           </label>
           <label className="audio-control__volume">
-            <span>Volume</span>
+            <span>{t('audio.volume')}</span>
             <input
               type="range"
               className="volume"
@@ -124,7 +128,7 @@ export function AudioControl({ audio, prefs, setPrefs, unlock, label }: AudioCon
               onChange={(e) => setPrefs({ volume: Number(e.target.value) })}
             />
           </label>
-          <p className="hint">{names.length ? `Now playing: ${names.join(' · ')}` : 'Nothing is playing right now.'}</p>
+          <p className="hint">{names.length ? t('audio.nowPlaying', { names: names.join(' · ') }) : t('audio.nothingPlaying')}</p>
         </div>
       )}
     </div>

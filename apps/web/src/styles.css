@@ -639,6 +639,55 @@ label {
   color: var(--text);
 }
 
+.lang-toggle {
+  display: inline-grid;
+  place-items: center;
+  min-width: 32px;
+  height: 30px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+
+.lang-toggle:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.auth__lang {
+  position: fixed;
+  top: 14px;
+  right: 16px;
+}
+
+.table__lang {
+  margin-left: auto;
+  opacity: 0.55;
+}
+
+.table__lang:hover {
+  opacity: 1;
+}
+
+.table__header .now-playing + .table__lang {
+  margin-left: 0;
+}
+
+.table__header .table__lang + .table__fs {
+  margin-left: 0;
+}
+
 .topbar__rails {
   display: inline-flex;
   align-items: center;
@@ -2944,7 +2993,8 @@ select {
 }
 
 .hp-card__controls input {
-  width: 90px;
+  width: 68px;
+  min-width: 64px;
   min-height: 32px;
   flex: 1;
 }

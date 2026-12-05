@@ -1,6 +1,7 @@
 import type { CharacterRecord, ClientMessage, Member } from '@dnd/protocol';
 import { BACKGROUNDS, CLASSES, SPECIES, SRD_ATTRIBUTION, SUBCLASSES, SUBSPECIES } from '@dnd/rules';
 import { useEffect, useState } from 'react';
+import { useI18n, type Locale } from '../../lib/i18n';
 import { AbilitiesTab, CombatTab, RollControls, Vitals } from './SheetCore';
 import { FeaturesTab, InventoryTab, NotesTab, SpellsTab } from './SheetMore';
 import { useCharacter } from './useCharacter';
@@ -9,30 +10,23 @@ import { MaybeLink } from '../knowledge/EntityLink';
 type Send = (msg: ClientMessage) => void;
 type SheetTab = 'abilities' | 'combat' | 'spells' | 'features' | 'inventory' | 'notes';
 
-const TABS: { id: SheetTab; label: string }[] = [
-  { id: 'abilities', label: 'Abilities' },
-  { id: 'combat', label: 'Combat' },
-  { id: 'spells', label: 'Spells' },
-  { id: 'features', label: 'Features' },
-  { id: 'inventory', label: 'Inventory' },
-  { id: 'notes', label: 'Notes' },
-];
-
-export function characterSubtitle(record: CharacterRecord): string {
+export function characterSubtitle(record: CharacterRecord, locale: Locale = 'en'): string {
   const c = record.data;
   const species = (c.subspeciesId && SUBSPECIES[c.subspeciesId]?.name.split(': ').pop()) || SPECIES[c.speciesId]?.name;
   const subclass = c.subclassId ? SUBCLASSES[c.subclassId]?.name : undefined;
-  return `Level ${c.level} ${species ?? ''} ${CLASSES[c.classId]?.name ?? c.classId}${subclass ? ` · ${subclass}` : ''}`;
+  const levelPrefix = locale === 'pl' ? `Poziom ${c.level}` : `Level ${c.level}`;
+  return `${levelPrefix} ${species ?? ''} ${CLASSES[c.classId]?.name ?? c.classId}${subclass ? ` · ${subclass}` : ''}`;
 }
 
 /** The subtitle with species, class, subclass and background linked to the knowledge base. */
 function SubtitleLinks({ record }: { record: CharacterRecord }) {
+  const { t } = useI18n();
   const c = record.data;
   const lineage = c.subspeciesId ? SUBSPECIES[c.subspeciesId] : undefined;
   const subclass = c.subclassId ? SUBCLASSES[c.subclassId] : undefined;
   return (
     <>
-      Level {c.level}{' '}
+      {t('sheet.level', { level: c.level })}{' '}
       {lineage ? (
         <MaybeLink entry={{ kind: 'lineage', id: lineage.id }}>{lineage.name.split(': ').pop()}</MaybeLink>
       ) : (
@@ -63,16 +57,26 @@ interface SheetProps {
 }
 
 export function CharacterSheet({ record, canEdit, send, onLevelUp }: SheetProps) {
+  const { t } = useI18n();
   const a = useCharacter(record, canEdit, send);
   const [tab, setTab] = useState<SheetTab>('abilities');
   const [resting, setResting] = useState<'short' | 'long' | null>(null);
   const [hitDice, setHitDice] = useState(1);
   const hitDiceLeft = a.data.level - a.data.state.hitDiceSpent;
 
+  const tabs: { id: SheetTab; label: string }[] = [
+    { id: 'abilities', label: t('sheet.tab.abilities') },
+    { id: 'combat', label: t('sheet.tab.combat') },
+    { id: 'spells', label: t('sheet.tab.spells') },
+    { id: 'features', label: t('sheet.tab.features') },
+    { id: 'inventory', label: t('sheet.tab.inventory') },
+    { id: 'notes', label: t('sheet.tab.notes') },
+  ];
+
   useEffect(() => setResting(null), [record.id]);
 
   const remove = () => {
-    if (confirm(`Delete ${a.data.name}? This can't be undone.`)) send({ type: 'character:delete', characterId: record.id });
+    if (confirm(t('sheet.deleteConfirm', { name: a.data.name }))) send({ type: 'character:delete', characterId: record.id });
   };
 
   return (
@@ -88,18 +92,18 @@ export function CharacterSheet({ record, canEdit, send, onLevelUp }: SheetProps)
         {canEdit && (
           <div className="sheet__actions">
             <button type="button" className="btn btn--sm" onClick={() => setResting(resting ? null : 'short')}>
-              Rest
+              {t('sheet.rest')}
             </button>
             {onLevelUp && a.data.level < 20 && (
               <button type="button" className="btn btn--sm btn--primary" onClick={onLevelUp}>
-                Level up
+                {t('sheet.levelUp')}
               </button>
             )}
-            <button type="button" className="btn btn--sm btn--ghost" onClick={() => send({ type: 'character:token', characterId: record.id })} title="Put this character's token on the current map">
-              Place on map
+            <button type="button" className="btn btn--sm btn--ghost" onClick={() => send({ type: 'character:token', characterId: record.id })} title={t('sheet.placeOnMapTitle')}>
+              {t('sheet.placeOnMap')}
             </button>
-            <button type="button" className="btn btn--sm btn--ghost btn--danger" onClick={remove} aria-label={`Delete ${a.data.name}`}>
-              Delete
+            <button type="button" className="btn btn--sm btn--ghost btn--danger" onClick={remove} aria-label={`${t('common.delete')} ${a.data.name}`}>
+              {t('common.delete')}
             </button>
           </div>
         )}
@@ -109,20 +113,20 @@ export function CharacterSheet({ record, canEdit, send, onLevelUp }: SheetProps)
         <div className="rest-panel">
           <div className="segmented">
             <button type="button" className={resting === 'short' ? 'is-active' : ''} onClick={() => setResting('short')}>
-              Short Rest
+              {t('sheet.shortRest')}
             </button>
             <button type="button" className={resting === 'long' ? 'is-active' : ''} onClick={() => setResting('long')}>
-              Long Rest
+              {t('sheet.longRest')}
             </button>
           </div>
           {resting === 'short' ? (
             <div className="rest-panel__body">
               <p className="hint">
-                Spend Hit Dice to heal (d{a.derived.hitDie} + CON each). Short-rest features recharge
-                {a.derived.spellcasting?.pact ? ', including Pact Magic slots' : ''}.
+                {t('sheet.shortRestHint', { die: a.derived.hitDie })}
+                {a.derived.spellcasting?.pact ? t('sheet.shortRestPact') : ''}.
               </p>
               <label className="field-row">
-                <span>Hit Dice to spend ({hitDiceLeft} left)</span>
+                <span>{t('sheet.hitDiceToSpend', { left: hitDiceLeft })}</span>
                 <input type="number" min={0} max={hitDiceLeft} value={Math.min(hitDice, hitDiceLeft)} onChange={(e) => setHitDice(Number(e.target.value))} />
               </label>
               <button
@@ -133,12 +137,12 @@ export function CharacterSheet({ record, canEdit, send, onLevelUp }: SheetProps)
                   setResting(null);
                 }}
               >
-                Take Short Rest
+                {t('sheet.takeShortRest')}
               </button>
             </div>
           ) : (
             <div className="rest-panel__body">
-              <p className="hint">Regain all HP, Hit Dice, spell slots and features; reduce Exhaustion by 1.</p>
+              <p className="hint">{t('sheet.longRestHint')}</p>
               <button
                 type="button"
                 className="btn btn--primary btn--sm"
@@ -147,7 +151,7 @@ export function CharacterSheet({ record, canEdit, send, onLevelUp }: SheetProps)
                   setResting(null);
                 }}
               >
-                Take Long Rest
+                {t('sheet.takeLongRest')}
               </button>
             </div>
           )}
@@ -162,10 +166,10 @@ export function CharacterSheet({ record, canEdit, send, onLevelUp }: SheetProps)
         </p>
       )}
 
-      <nav className="sheet__tabs" aria-label="Sheet sections">
-        {TABS.map((t) => (
-          <button key={t.id} type="button" className={tab === t.id ? 'is-active' : ''} onClick={() => setTab(t.id)}>
-            {t.label}
+      <nav className="sheet__tabs" aria-label={t('nav.sheet')}>
+        {tabs.map((item) => (
+          <button key={item.id} type="button" className={tab === item.id ? 'is-active' : ''} onClick={() => setTab(item.id)}>
+            {item.label}
           </button>
         ))}
       </nav>
@@ -198,21 +202,22 @@ interface PanelProps {
 
 /** Switches between the party's characters; players start on their own. */
 export function CharacterPanel({ characters, members, userId, isGm, send, onCreate, onLevelUp, ...controlled }: PanelProps) {
+  const { t } = useI18n();
   const mine = characters.filter((c) => c.ownerUserId === userId);
   const ordered = [...mine, ...characters.filter((c) => c.ownerUserId !== userId)];
   const [ownSelectedId, setOwnSelectedId] = useState<string | null>(null);
   const selectedId = controlled.onSelect ? (controlled.selectedId ?? null) : ownSelectedId;
   const setSelectedId = controlled.onSelect ?? setOwnSelectedId;
   const selected = ordered.find((c) => c.id === selectedId) ?? ordered[0];
-  const ownerName = (id: string) => members.find((m) => m.userId === id)?.name ?? 'Unknown';
+  const ownerName = (id: string) => members.find((m) => m.userId === id)?.name ?? '?';
 
   if (!selected) {
     return (
       <div className="map-empty">
-        <p>{isGm ? 'No characters yet. Players create theirs from this tab.' : "You don't have a character in this campaign yet."}</p>
+        <p>{isGm ? t('sheet.noCharactersGm') : t('sheet.noCharactersPlayer')}</p>
         {onCreate && (
           <button type="button" className="btn btn--primary" onClick={onCreate}>
-            Create a character
+            {t('sheet.createCharacter')}
           </button>
         )}
       </div>
@@ -221,7 +226,7 @@ export function CharacterPanel({ characters, members, userId, isGm, send, onCrea
 
   return (
     <div className="character-panel">
-      <div className="character-switcher" role="tablist" aria-label="Characters">
+      <div className="character-switcher" role="tablist" aria-label={t('nav.characters')}>
         {ordered.map((c) => (
           <button
             key={c.id}
@@ -238,7 +243,7 @@ export function CharacterPanel({ characters, members, userId, isGm, send, onCrea
         ))}
         {onCreate && (
           <button type="button" className="character-chip character-chip--new" onClick={onCreate}>
-            + New
+            {t('sheet.newChar')}
           </button>
         )}
       </div>

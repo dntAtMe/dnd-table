@@ -1,6 +1,7 @@
 import { tokenPublicName, type ClientMessage, type MapTemplate, type SceneView } from '@dnd/protocol';
-import { AREA_SHAPES, AREA_SHAPE_LABELS, AREA_SIZE_LABELS, gridGeometry, parseSpellArea, type SpellArea } from '@dnd/rules';
+import { AREA_SHAPES, gridGeometry, parseSpellArea, type SpellArea } from '@dnd/rules';
 import { useEffect, useMemo, useState } from 'react';
+import { useI18n } from '../../lib/i18n';
 import { useKnowledge } from '../../lib/knowledge';
 import { EntityLink } from '../knowledge/EntityLink';
 import { TEMPLATE_COLORS, caughtBy, templateTitle, type TemplateSettings } from './TemplateLayer';
@@ -40,6 +41,7 @@ interface OptionsProps {
 
 /** Toolbar options for the template tool: a spell or a shape and size, colour, and how long it stays. */
 export function TemplateOptions({ value, onChange, isGm, onClear }: OptionsProps) {
+  const { t, dnd } = useI18n();
   const [spells, setSpells] = useState<SpellOption[]>([]);
   const [spellId, setSpellId] = useState('');
   useEffect(() => {
@@ -61,8 +63,8 @@ export function TemplateOptions({ value, onChange, isGm, onClear }: OptionsProps
 
   return (
     <div className="template-options">
-      <select value={spellId} onChange={(e) => pickSpell(e.target.value)} aria-label="Spell" title="Fill in the area from a spell">
-        <option value="">Custom area</option>
+      <select value={spellId} onChange={(e) => pickSpell(e.target.value)} aria-label={t('sheet.spells')}>
+        <option value="">{t('template.customArea')}</option>
         {spells.map((s) => (
           <option key={s.id} value={s.id}>
             {s.name}
@@ -80,15 +82,15 @@ export function TemplateOptions({ value, onChange, isGm, onClear }: OptionsProps
           setSpellId('');
           set({ shape: e.target.value as TemplateSettings['shape'], label: '' });
         }}
-        aria-label="Shape"
+        aria-label={t('map.tool.template')}
       >
         {AREA_SHAPES.map((s) => (
           <option key={s} value={s}>
-            {AREA_SHAPE_LABELS[s]}
+            {dnd.areaShape(s)}
           </option>
         ))}
       </select>
-      <label className="template-options__size" title={`The area's ${AREA_SIZE_LABELS[value.shape]} in feet`}>
+      <label className="template-options__size">
         <input
           type="number"
           min={5}
@@ -97,9 +99,9 @@ export function TemplateOptions({ value, onChange, isGm, onClear }: OptionsProps
           inputMode="numeric"
           value={value.size}
           onChange={(e) => set({ size: clampFeet(Number(e.target.value)) })}
-          aria-label={`${AREA_SIZE_LABELS[value.shape]} in feet`}
+          aria-label={dnd.areaSize(value.shape)}
         />
-        ft {AREA_SIZE_LABELS[value.shape]}
+        {t('common.ft')} {dnd.areaSize(value.shape)}
       </label>
       {value.shape === 'line' && (
         <label className="template-options__size">
@@ -111,9 +113,9 @@ export function TemplateOptions({ value, onChange, isGm, onClear }: OptionsProps
             inputMode="numeric"
             value={value.width}
             onChange={(e) => set({ width: clampFeet(Number(e.target.value)) })}
-            aria-label="Width in feet"
+            aria-label={t('template.wide')}
           />
-          ft wide
+          {t('common.ft')} {t('template.wide')}
         </label>
       )}
       <div className="swatches" role="radiogroup" aria-label="Colour">
@@ -135,16 +137,16 @@ export function TemplateOptions({ value, onChange, isGm, onClear }: OptionsProps
         className={`toggle toggle--sm${value.linger ? ' toggle--on' : ''}`}
         onClick={() => set({ linger: !value.linger })}
         aria-pressed={value.linger}
-        title="Kept areas stay until removed. Others disappear when the turn passes or you place another."
+        title={t('template.keepTitle')}
       >
-        Keep
+        {t('template.keep')}
       </button>
       <button
         type="button"
         className={`toggle toggle--sm${value.snap ? ' toggle--on' : ''}`}
         onClick={() => set({ snap: !value.snap })}
         aria-pressed={value.snap}
-        title="Aim in 45° steps"
+        title={t('template.snapTitle')}
       >
         45°
       </button>
@@ -154,14 +156,14 @@ export function TemplateOptions({ value, onChange, isGm, onClear }: OptionsProps
           className={`toggle toggle--sm${value.hidden ? ' toggle--on' : ''}`}
           onClick={() => set({ hidden: !value.hidden })}
           aria-pressed={value.hidden}
-          title="Only you see hidden areas"
+          title={t('template.hiddenTitle')}
         >
-          Hidden
+          {t('common.hidden')}
         </button>
       )}
       {isGm && onClear && (
         <button type="button" className="btn btn--sm btn--danger" onClick={onClear}>
-          Clear all
+          {t('template.clearAll')}
         </button>
       )}
     </div>
@@ -178,87 +180,96 @@ interface CardProps {
 }
 
 /** "Fireball · 20 ft", with the spell's name linked when the label names an SRD spell. */
-function TemplateTitle({ template: t }: { template: MapTemplate }) {
+function TemplateTitle({ template: tpl }: { template: MapTemplate }) {
+  const { t, dnd } = useI18n();
   const { compendium } = useKnowledge();
-  const spell = t.label ? compendium.byName(t.label, 'spell') : undefined;
-  if (!spell || spell.kind !== 'spell') return <>{templateTitle(t)}</>;
+  const spell = tpl.label ? compendium.byName(tpl.label, 'spell') : undefined;
+  if (!spell || spell.kind !== 'spell') {
+    const label = tpl.label || dnd.areaShape(tpl.shape);
+    return (
+      <>
+        {label} · {tpl.size} {t('common.ft')}
+      </>
+    );
+  }
   return (
     <>
-      <EntityLink entry={{ kind: 'spell', id: spell.id }}>{t.label}</EntityLink> · {t.size} ft
+      <EntityLink entry={{ kind: 'spell', id: spell.id }}>{tpl.label}</EntityLink> · {tpl.size} {t('common.ft')}
     </>
   );
 }
 
 /** The selected template: who it catches, and (for its owner and the GM) size, keep, hide and remove. */
-export function TemplateCard({ template: t, scene, isGm, canEdit, send, onClose }: CardProps) {
+export function TemplateCard({ template: tpl, scene, isGm, canEdit, send, onClose }: CardProps) {
+  const { t } = useI18n();
   const caught = useMemo(
-    () => caughtBy(t, scene.tokens, scene.grid.feetPerCell, gridGeometry(scene.grid, scene.width, scene.height)),
-    [t, scene.tokens, scene.grid, scene.width, scene.height],
+    () => caughtBy(tpl, scene.tokens, scene.grid.feetPerCell, gridGeometry(scene.grid, scene.width, scene.height)),
+    [tpl, scene.tokens, scene.grid, scene.width, scene.height],
   );
   const update = (patch: Omit<Extract<ClientMessage, { type: 'template:update' }>, 'type' | 'templateId'>) =>
-    send({ type: 'template:update', templateId: t.id, ...patch });
+    send({ type: 'template:update', templateId: tpl.id, ...patch });
   const names = caught.map((c) => c.name).join(', ');
   const postCaught = () => {
     // Hidden areas or creatures stay between the GM and themselves; secret names stay secret.
-    const secret = t.hidden || caught.some((c) => c.hidden);
+    const secret = tpl.hidden || caught.some((c) => c.hidden);
     const list = secret ? names : caught.map((c) => tokenPublicName(c)).join(', ');
-    send({ type: 'chat', text: `${templateTitle(t)}: ${list || 'no one'} caught`, visibility: secret ? 'gm' : 'public' });
+    send({ type: 'chat', text: `${templateTitle(tpl)}: ${list || 'no one'} caught`, visibility: secret ? 'gm' : 'public' });
   };
 
   return (
-    <div className="template-card" style={{ ['--tpl' as string]: t.color }} role="dialog" aria-label="Area template">
+    <div className="template-card" style={{ ['--tpl' as string]: tpl.color }} role="dialog" aria-label={t('map.tool.template')}>
       <div className="template-card__head">
         <span className="template-card__title">
-          <TemplateTitle template={t} />
+          <TemplateTitle template={tpl} />
         </span>
-        {t.hidden && <span className="badge badge--gm">Hidden</span>}
-        <button type="button" className="btn btn--sm" onClick={onClose} aria-label="Close">
+        {tpl.hidden && <span className="badge badge--gm">{t('common.hidden')}</span>}
+        <button type="button" className="btn btn--sm" onClick={onClose} aria-label={t('common.close')}>
           ×
         </button>
       </div>
       <p className="template-card__caught">
-        {caught.length ? `${caught.length} caught: ${names}` : 'No one caught'}
-        {t.shape === 'cylinder' && t.height ? ` · ${t.height} ft high` : ''}
+        {caught.length ? t('template.caught', { count: caught.length, names }) : t('template.noOneCaught')}
+        {tpl.shape === 'cylinder' && tpl.height ? ` · ${tpl.height} ${t('common.ft')} ${t('template.high')}` : ''}
       </p>
       {canEdit && (
         <div className="template-card__row">
-          <div className="stepper" aria-label="Size">
-            <button type="button" onClick={() => update({ size: clampFeet(t.size - 5) })} aria-label="Smaller">
+          <div className="stepper" aria-label={t('token.size')}>
+            <button type="button" onClick={() => update({ size: clampFeet(tpl.size - 5) })} aria-label="−">
               −
             </button>
-            <output>{t.size}</output>
-            <button type="button" onClick={() => update({ size: clampFeet(t.size + 5) })} aria-label="Larger">
+            <output>{tpl.size}</output>
+            <button type="button" onClick={() => update({ size: clampFeet(tpl.size + 5) })} aria-label="+">
               +
             </button>
           </div>
           <button
             type="button"
-            className={`toggle toggle--sm${t.linger ? ' toggle--on' : ''}`}
-            onClick={() => update({ linger: !t.linger })}
-            aria-pressed={t.linger}
-            title="Kept areas stay until removed"
+            className={`toggle toggle--sm${tpl.linger ? ' toggle--on' : ''}`}
+            onClick={() => update({ linger: !tpl.linger })}
+            aria-pressed={tpl.linger}
+            title={t('template.keepTitle')}
           >
-            Keep
+            {t('template.keep')}
           </button>
           {isGm && (
             <button
               type="button"
-              className={`toggle toggle--sm${t.hidden ? ' toggle--on' : ''}`}
-              onClick={() => update({ hidden: !t.hidden })}
-              aria-pressed={t.hidden}
+              className={`toggle toggle--sm${tpl.hidden ? ' toggle--on' : ''}`}
+              onClick={() => update({ hidden: !tpl.hidden })}
+              aria-pressed={tpl.hidden}
             >
-              Hidden
+              {t('common.hidden')}
             </button>
           )}
-          <button type="button" className="btn btn--sm btn--danger" onClick={() => send({ type: 'template:delete', templateId: t.id })}>
-            Remove
+          <button type="button" className="btn btn--sm btn--danger" onClick={() => send({ type: 'template:delete', templateId: tpl.id })}>
+            {t('common.remove')}
           </button>
         </div>
       )}
       {canEdit && caught.length > 0 && (
         <div className="template-card__row">
-          <button type="button" className="btn btn--sm" onClick={postCaught} title="Post who is caught to the log, e.g. to call for saving throws">
-            Post to log
+          <button type="button" className="btn btn--sm" onClick={postCaught}>
+            {t('template.postToLog')}
           </button>
         </div>
       )}

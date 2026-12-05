@@ -2,6 +2,7 @@ import type { IndexEntry } from '@dnd/rules';
 import { refKey } from '@dnd/rules';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { useI18n } from '../../lib/i18n';
 import { useKnowledge } from '../../lib/knowledge';
 import { KindBadge } from './KindBadge';
 import './compendium.css';
@@ -27,6 +28,7 @@ export function useQuickSearchShortcut(toggle: () => void) {
  * entry, Shift+Enter (or Shift-click) opens it in the Compendium view, Escape closes.
  */
 export function QuickSearch({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
   const k = useKnowledge();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -72,14 +74,14 @@ export function QuickSearch({ onClose }: { onClose: () => void }) {
   return createPortal(
     <div data-kb-modal>
       <div className="qs-backdrop" onPointerDown={onClose} />
-      <div className="qs" role="dialog" aria-modal="true" aria-label="Search the compendium">
+      <div className="qs" role="dialog" aria-modal="true" aria-label={t('nav.searchCompendium')}>
         <input
           ref={input}
           className="qs__input"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="Search spells, monsters, rules, items, pages…"
+          placeholder={t('compendium.qsPlaceholder')}
           role="combobox"
           aria-expanded={results.length > 0}
           aria-controls={listId}
@@ -105,12 +107,10 @@ export function QuickSearch({ onClose }: { onClose: () => void }) {
                 <span className="qs__summary">{e.summary}</span>
               </li>
             ))}
-            {results.length === 0 && <li className="qs__empty">{k.loading ? 'Nothing yet: spells, monsters and items are still loading.' : 'No matches.'}</li>}
+            {results.length === 0 && <li className="qs__empty">{k.loading ? t('compendium.stillLoading') : t('compendium.noMatchShort')}</li>}
           </ul>
         )}
-        <p className="qs__hint">
-          <kbd>↑</kbd> <kbd>↓</kbd> to move · <kbd>Enter</kbd> pin a popup · <kbd>Shift</kbd>+<kbd>Enter</kbd> open in the Compendium · <kbd>Esc</kbd> close
-        </p>
+        <p className="qs__hint">{t('compendium.qsHint')}</p>
       </div>
     </div>,
     document.body,

@@ -18,6 +18,7 @@ import {
   type TerrainId,
 } from '@dnd/rules';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useI18n } from '../../lib/i18n';
 import { useElementSize } from '../../lib/useElementSize';
 import type { Ping } from '../../lib/useGameSocket';
 import { TokenDecor, type TokenDecoration } from '../combat/TokenDecor';
@@ -283,6 +284,7 @@ export function MapView({
   fitSeq = 0,
   onCenterActive,
 }: MapViewProps) {
+  const { t } = useI18n();
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const size = useElementSize(wrapRef);
@@ -986,22 +988,22 @@ export function MapView({
       )}
       {interactive && (
         <div className="map__zoom">
-          <button type="button" onClick={() => zoomBy(1.25)} aria-label="Zoom in" title="Zoom in">
+          <button type="button" onClick={() => zoomBy(1.25)} aria-label={t('map.zoomIn')} title={t('map.zoomIn')}>
             +
           </button>
-          <button type="button" onClick={() => zoomBy(0.8)} aria-label="Zoom out" title="Zoom out">
+          <button type="button" onClick={() => zoomBy(0.8)} aria-label={t('map.zoomOut')} title={t('map.zoomOut')}>
             −
           </button>
           <button
             type="button"
             onClick={() => size && setCam(fitRect(fullMap, size.width, size.height, 24))}
-            aria-label="Fit map"
-            title="Fit map (F)"
+            aria-label={t('map.fitMap')}
+            title={t('map.fitMapShortcut')}
           >
             ⤢
           </button>
           {onCenterActive && (
-            <button type="button" onClick={onCenterActive} aria-label="Center on active turn" title="Center on active turn">
+            <button type="button" onClick={onCenterActive} aria-label={t('map.centerActive')} title={t('map.centerActive')}>
               <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
                 <circle cx="10" cy="10" r="5" />
                 <circle cx="10" cy="10" r="1.5" fill="currentColor" stroke="none" />

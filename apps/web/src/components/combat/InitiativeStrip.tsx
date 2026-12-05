@@ -1,5 +1,6 @@
 import type { CombatView, CombatantView } from '@dnd/protocol';
 import type { ReactNode } from 'react';
+import { useI18n } from '../../lib/i18n';
 import './combat.css';
 
 export const STATUS_LABEL = { healthy: 'Healthy', bloodied: 'Bloodied', down: 'Down' } as const;
@@ -25,18 +26,20 @@ interface Props {
 
 /** Compact turn order: round, whose turn it is and who's next. Public information only. */
 export function InitiativeStrip({ combat, max = 6, size = 'sm', onOpen, onSelectCombatant, action }: Props) {
+  const { t, dnd } = useI18n();
   const order = fromActive(combat);
   const shown = order.slice(0, max);
   const started = combat.activeId !== null;
-  const roundLabel = started || combat.round > 1 ? `Round ${combat.round}` : 'Initiative';
+  const roundLabel = started || combat.round > 1 ? t('combat.roundN', { n: combat.round }) : t('combat.initiative');
 
   const list = (
     <ol className="init-strip__list">
       {shown.map((c) => {
         const active = c.id === combat.activeId;
-        const statusEl = c.status && c.status !== 'healthy' && (
-          <span className={`init-strip__status init-strip__status--${c.status}`} title={STATUS_LABEL[c.status]}>
-            {STATUS_LABEL[c.status]}
+        const statusText = c.status ? dnd.healthStatus(c.status) : null;
+        const statusEl = c.status && c.status !== 'healthy' && statusText && (
+          <span className={`init-strip__status init-strip__status--${c.status}`} title={statusText}>
+            {statusText}
           </span>
         );
         const cls = `init-strip__item${active ? ' is-active' : ''}${c.status === 'down' ? ' is-down' : ''}`;
@@ -47,7 +50,7 @@ export function InitiativeStrip({ combat, max = 6, size = 'sm', onOpen, onSelect
                 type="button"
                 className="init-strip__pill"
                 onClick={() => onSelectCombatant(c)}
-                title={`Focus ${c.name} on the map`}
+                title={c.name}
               >
                 <span className="init-strip__name">{c.name}</span>
                 {statusEl}
@@ -70,7 +73,7 @@ export function InitiativeStrip({ combat, max = 6, size = 'sm', onOpen, onSelect
       {onSelectCombatant ? (
         <div className="init-strip__open">
           {onOpen ? (
-            <button type="button" className="init-strip__round-btn" onClick={onOpen} title="Open full initiative tracker">
+            <button type="button" className="init-strip__round-btn" onClick={onOpen} title={t('nav.combat')}>
               <span className="init-strip__round">{roundLabel}</span>
             </button>
           ) : (
@@ -79,7 +82,7 @@ export function InitiativeStrip({ combat, max = 6, size = 'sm', onOpen, onSelect
           {list}
         </div>
       ) : onOpen ? (
-        <button type="button" className="init-strip__open" onClick={onOpen} title="Open the initiative tracker">
+        <button type="button" className="init-strip__open" onClick={onOpen} title={t('nav.combat')}>
           <span className="init-strip__round">{roundLabel}</span>
           {list}
         </button>

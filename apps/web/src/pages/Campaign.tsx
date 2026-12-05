@@ -3,6 +3,7 @@ import { gridGeometry, pointToCell, type EntryRef, type TerrainId } from '@dnd/r
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { DiceTray } from '../components/DiceTray';
+import { LanguageToggle } from '../components/LanguageToggle';
 import { LogFeed, type LogFilter } from '../components/LogFeed';
 import { DisplaysPanel, InviteCode, PartyList } from '../components/Panels';
 import { RollView } from '../components/RollView';
@@ -38,16 +39,17 @@ import { useEntryHistory } from '../components/knowledge/history';
 import { PopupLayer } from '../components/knowledge/PopupLayer';
 import { RichText } from '../components/knowledge/RichText';
 import { QuickSearch, useQuickSearchShortcut } from '../components/knowledge/QuickSearch';
+import { useI18n, type MessageKey } from '../lib/i18n';
 import { useGameSocket, type SocketStatus } from '../lib/useGameSocket';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { SceneTokensProvider } from '../lib/sceneTokens';
 import { useStoredState } from '../lib/useStoredState';
 
-const STATUS_TEXT: Record<SocketStatus, string> = {
-  connecting: 'Connecting…',
-  open: 'Live',
-  reconnecting: 'Reconnecting…',
-  failed: 'Disconnected',
+const STATUS_KEY: Record<SocketStatus, MessageKey> = {
+  connecting: 'status.connecting',
+  open: 'status.open',
+  reconnecting: 'status.reconnecting',
+  failed: 'status.failed',
 };
 
 interface SectionProps {
@@ -79,21 +81,6 @@ function Section({ title, hideTitle = false, headerRight, children, className = 
 /** 'combat', 'handouts', 'compendium' and 'wiki' share the second phone tab with the sheet (see MobileSwitch). */
 type Tab = 'map' | 'sheet' | 'combat' | 'handouts' | 'compendium' | 'wiki' | 'dice' | 'log' | 'party';
 
-const PLAYER_TOOLS: ToolOption[] = [
-  { tool: 'move', label: 'Move', shortcut: 'V' },
-  { tool: 'ruler', label: 'Measure', shortcut: 'M' },
-  { tool: 'ping', label: 'Ping', shortcut: 'P' },
-  { tool: 'template', label: 'Area', shortcut: 'A' },
-];
-const GM_TOOLS: ToolOption[] = [...PLAYER_TOOLS, { tool: 'reveal', label: 'Reveal' }, { tool: 'hide', label: 'Hide' }];
-const EDIT_TOOLS: ToolOption[] = [
-  { tool: 'move', label: 'Move' },
-  { tool: 'wall', label: 'Wall', group: true },
-  { tool: 'door', label: 'Door' },
-  { tool: 'terrain', label: 'Terrain' },
-  { tool: 'erase', label: 'Erase' },
-];
-
 /** The GM sidebar's groups: what's in play, who's at the table, and sound. */
 type SideTab = 'scenes' | 'party' | 'sound';
 const SIDE_TABS: readonly SideTab[] = ['scenes', 'party', 'sound'];
@@ -104,18 +91,20 @@ type PanelState = (typeof PANEL_STATES)[number];
 const CENTER_VIEWS = new Set<Tab>(['sheet', 'combat', 'handouts', 'compendium', 'wiki']);
 
 function MapEmpty({ isGm }: { isGm: boolean }) {
+  const { t } = useI18n();
   return (
     <div className="map-empty">
       <svg viewBox="0 0 64 64" aria-hidden="true">
         <path d="M6 14 22 8l20 6 16-6v42l-16 6-20-6-16 6z" />
         <path d="M22 8v42M42 14v42" />
       </svg>
-      <p>{isGm ? 'Create a scene in the sidebar to get started.' : 'No map in play yet.'}</p>
+      <p>{isGm ? t('map.emptyGm') : t('map.emptyPlayer')}</p>
     </div>
   );
 }
 
 export function Campaign({ user }: { user: User }) {
+  const { t } = useI18n();
   const { id = '' } = useParams();
   const { state, send } = useGameSocket(`campaign=${encodeURIComponent(id)}`);
   const [tab, setTab] = useState<Tab>('map');
@@ -153,6 +142,30 @@ export function Campaign({ user }: { user: User }) {
   const [logFilter, setLogFilter] = useState<LogFilter>('all');
   const [unreadRightLog, setUnreadRightLog] = useState(false);
   const lastLogIdRef = useRef<number | null>(null);
+
+  const playerTools = useMemo<ToolOption[]>(
+    () => [
+      { tool: 'move', label: t('map.tool.move'), shortcut: 'V' },
+      { tool: 'ruler', label: t('map.tool.ruler'), shortcut: 'M' },
+      { tool: 'ping', label: t('map.tool.ping'), shortcut: 'P' },
+      { tool: 'template', label: t('map.tool.template'), shortcut: 'A' },
+    ],
+    [t],
+  );
+  const gmTools = useMemo<ToolOption[]>(
+    () => [...playerTools, { tool: 'reveal', label: t('map.tool.reveal') }, { tool: 'hide', label: t('map.tool.hide') }],
+    [playerTools, t],
+  );
+  const editTools = useMemo<ToolOption[]>(
+    () => [
+      { tool: 'move', label: t('map.tool.move') },
+      { tool: 'wall', label: t('map.tool.wall'), group: true },
+      { tool: 'door', label: t('map.tool.door') },
+      { tool: 'terrain', label: t('map.tool.terrain') },
+      { tool: 'erase', label: t('map.tool.erase') },
+    ],
+    [t],
+  );
 
   const openSheet = useCallback((characterId: string) => {
     setSheetId(characterId);
@@ -418,8 +431,8 @@ export function Campaign({ user }: { user: User }) {
   useEffect(() => {
     if (!state.error) return;
     setToast(state.error.message);
-    const t = setTimeout(() => setToast(undefined), 4000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setToast(undefined), 4000);
+    return () => clearTimeout(timer);
   }, [state.error]);
 
   useEffect(() => {
@@ -430,17 +443,17 @@ export function Campaign({ user }: { user: User }) {
     return (
       <div className="centered">
         <div className="card stack">
-          <h2>Can't open this campaign</h2>
-          <p className="muted">{state.failure.reason || 'You may not be a member of it.'}</p>
+          <h2>{t('nav.cantOpenCampaign')}</h2>
+          <p className="muted">{state.failure.reason || t('nav.notMember')}</p>
           <Link to="/" className="btn">
-            Back to campaigns
+            {t('nav.backToCampaigns')}
           </Link>
         </div>
       </div>
     );
   }
 
-  if (!hello) return <div className="page-loading">{STATUS_TEXT[state.status]}</div>;
+  if (!hello) return <div className="page-loading">{t(STATUS_KEY[state.status])}</div>;
 
   const online = state.members.filter((m) => m.online).length;
   const hasInitStrip = Boolean(combat && combat.combatants.length > 0);
@@ -455,29 +468,29 @@ export function Campaign({ user }: { user: User }) {
     >
       <header className="topbar">
         <div className="topbar__left">
-          <Link to="/" className="topbar__back" aria-label="All campaigns" title="All campaigns">
+          <Link to="/" className="topbar__back" aria-label={t('nav.allCampaigns')} title={t('nav.allCampaigns')}>
             <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12.5 5 7.5 10l5 5" />
             </svg>
           </Link>
           <h1 className="topbar__title">{hello.campaign.name}</h1>
-          <span className={`badge ${isGm ? 'badge--gm' : ''}`}>{isGm ? 'GM' : 'Player'}</span>
+          <span className={`badge ${isGm ? 'badge--gm' : ''}`}>{isGm ? t('common.gm') : t('common.player')}</span>
         </div>
 
-        <nav className="topbar__nav" role="tablist" aria-label="Main view">
+        <nav className="topbar__nav" role="tablist" aria-label={t('nav.mainView')}>
           <button type="button" role="tab" aria-selected={!inCenter} className={!inCenter ? 'is-active' : ''} onClick={() => setTab('map')}>
-            Map
+            {t('nav.map')}
           </button>
           <button type="button" role="tab" aria-selected={tab === 'sheet'} className={tab === 'sheet' ? 'is-active' : ''} onClick={() => setTab('sheet')}>
-            {isGm ? 'Characters' : 'Character'}
+            {isGm ? t('nav.characters') : t('nav.character')}
           </button>
           <button type="button" role="tab" aria-selected={tab === 'combat'} className={tab === 'combat' ? 'is-active' : ''} onClick={() => setTab('combat')}>
-            Combat
+            {t('nav.combat')}
             {combat && <span className="center-switch__live" aria-label="in progress" />}
           </button>
           <button type="button" role="tab" aria-selected={tab === 'handouts'} className={tab === 'handouts' ? 'is-active' : ''} onClick={() => setTab('handouts')}>
-            Handouts
-            {unreadHandouts > 0 && <span className="center-switch__unread" aria-label={`${unreadHandouts} unread`}>{unreadHandouts}</span>}
+            {t('nav.handouts')}
+            {unreadHandouts > 0 && <span className="center-switch__unread">{unreadHandouts}</span>}
           </button>
           <button
             type="button"
@@ -486,8 +499,8 @@ export function Campaign({ user }: { user: User }) {
             className={tab === 'compendium' || tab === 'wiki' ? 'is-active' : ''}
             onClick={() => setTab(tab === 'wiki' ? 'wiki' : 'compendium')}
           >
-            Compendium
-            {unreadWiki > 0 && <span className="center-switch__unread" aria-label={`${unreadWiki} new wiki pages`}>{unreadWiki}</span>}
+            {t('nav.compendium')}
+            {unreadWiki > 0 && <span className="center-switch__unread">{unreadWiki}</span>}
           </button>
         </nav>
 
@@ -496,14 +509,14 @@ export function Campaign({ user }: { user: User }) {
             type="button"
             className="topbar__search"
             onClick={() => setSearching(true)}
-            aria-label="Search the compendium"
-            title="Search the compendium (Ctrl/⌘ K)"
+            aria-label={t('nav.searchCompendium')}
+            title={t('nav.searchCompendiumShortcut')}
           >
             <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
               <circle cx="8.5" cy="8.5" r="5.5" />
               <path d="m13 13 4.5 4.5" />
             </svg>
-            <span className="topbar__search-text">Search</span>
+            <span className="topbar__search-text">{t('nav.search')}</span>
             <kbd className="topbar__kbd">⌘K</kbd>
           </button>
 
@@ -512,15 +525,17 @@ export function Campaign({ user }: { user: User }) {
             prefs={audioPrefs}
             setPrefs={setAudioPrefs}
             unlock={ambient.unlock}
-            label={isGm ? 'Also play table audio on this device' : 'Play table audio on this device'}
+            label={isGm ? t('nav.audioGm') : t('nav.audioPlayer')}
           />
+
+          <LanguageToggle />
 
           <button
             type="button"
             className="topbar__icon-btn topbar__desktop-only"
             onClick={() => setShortcutsOpen(true)}
-            aria-label="Keyboard shortcuts"
-            title="Keyboard shortcuts (?)"
+            aria-label={t('nav.shortcuts')}
+            title={t('nav.shortcutsTitle')}
           >
             <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <circle cx="10" cy="10" r="7.5" />
@@ -529,14 +544,14 @@ export function Campaign({ user }: { user: User }) {
             </svg>
           </button>
 
-          <div className="topbar__rails topbar__desktop-only" role="group" aria-label="Toggle sidebars">
+          <div className="topbar__rails topbar__desktop-only" role="group" aria-label={t('nav.toggleLeftGm')}>
             <button
               type="button"
               className={`topbar__icon-btn${leftOpen ? ' is-active' : ''}`}
               onClick={() => setLeftOpen(!leftOpen)}
               aria-pressed={leftOpen}
-              aria-label={isGm ? 'Toggle left sidebar' : 'Toggle party sidebar'}
-              title={isGm ? 'Toggle Scenes / Party / Sound ([)' : `Toggle Party (${online} online) ([)`}
+              aria-label={isGm ? t('nav.toggleLeftGm') : t('nav.toggleLeftPlayer')}
+              title={isGm ? t('nav.toggleLeftGmTitle') : t('nav.toggleLeftPlayerTitle', { count: online })}
             >
               <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <rect x="2.5" y="3.5" width="15" height="13" rx="2" />
@@ -548,20 +563,20 @@ export function Campaign({ user }: { user: User }) {
               className={`topbar__icon-btn${rightOpen ? ' is-active' : ''}`}
               onClick={() => setRightOpen(!rightOpen)}
               aria-pressed={rightOpen}
-              aria-label="Toggle dice and log sidebar"
-              title="Toggle Dice & Log (])"
+              aria-label={t('nav.toggleRight')}
+              title={t('nav.toggleRightTitle')}
             >
               <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <rect x="2.5" y="3.5" width="15" height="13" rx="2" />
                 <path d="M12.5 3.5v13" />
               </svg>
-              {unreadRightLog && !rightOpen && <span className="topbar__dot" aria-label="New log activity" />}
+              {unreadRightLog && !rightOpen && <span className="topbar__dot" />}
             </button>
           </div>
 
           <span className={`status status--${state.status}`}>
             <span className="status__dot" aria-hidden="true" />
-            {STATUS_TEXT[state.status]}
+            {t(STATUS_KEY[state.status])}
           </span>
           <span className="muted topbar__user">{user.displayName}</span>
         </div>
@@ -576,7 +591,7 @@ export function Campaign({ user }: { user: User }) {
             <>
               <SideTabs value={sideTab} onChange={setSideTab} online={online} playing={state.audio.layers.some((l) => l.playing)} />
               <div className="side-pane" hidden={sideTab !== 'scenes'}>
-                <Section title="Scenes" hideTitle>
+                <Section title={t('nav.scenes')} hideTitle>
                   <ScenesPanel
                     campaignId={hello.campaign.id}
                     scenes={state.scenes}
@@ -587,28 +602,28 @@ export function Campaign({ user }: { user: User }) {
                 </Section>
               </div>
               <div className="side-pane" hidden={sideTab !== 'party'}>
-                <Section title={`Party · ${online} online`}>
+                <Section title={t('party.onlineTitle', { count: online })}>
                   <PartyList members={state.members} />
                 </Section>
                 {hello.campaign.inviteCode && (
-                  <Section title="Invite players">
+                  <Section title={t('party.invitePlayers')}>
                     <InviteCode code={hello.campaign.inviteCode} />
-                    <p className="hint">Players join from their home screen with this code.</p>
+                    <p className="hint">{t('party.inviteHint')}</p>
                   </Section>
                 )}
-                <Section title="Table displays">
+                <Section title={t('displays.title')}>
                   <DisplaysPanel campaignId={hello.campaign.id} displays={state.displays} />
                 </Section>
               </div>
               <div className="side-pane" hidden={sideTab !== 'sound'}>
-                <Section title="Soundboard" hideTitle>
+                <Section title={t('nav.sound')} hideTitle>
                   <SoundboardPanel campaignId={hello.campaign.id} tracks={state.tracks} audio={state.audio} send={send} />
                 </Section>
               </div>
             </>
           ) : (
             <>
-              <Section title={`Party · ${online} online`}>
+              <Section title={t('party.onlineTitle', { count: online })}>
                 <PartyList members={state.members} />
               </Section>
             </>
@@ -663,19 +678,19 @@ export function Campaign({ user }: { user: User }) {
               )}
             >
               <MapToolbar
-                tools={!isGm ? PLAYER_TOOLS : editingScene ? EDIT_TOOLS : scene.fogEnabled ? GM_TOOLS : PLAYER_TOOLS}
+                tools={!isGm ? playerTools : editingScene ? editTools : scene.fogEnabled ? gmTools : playerTools}
                 tool={tool}
                 onTool={setTool}
                 brush={brush}
                 onBrush={setBrush}
                 lead={
                   isGm && (
-                    <div className="segmented map-mode" role="radiogroup" aria-label="Map mode">
+                    <div className="segmented map-mode" role="radiogroup" aria-label={t('map.editScene')}>
                       <button type="button" role="radio" aria-checked={!editingScene} className={editingScene ? '' : 'is-active'} onClick={() => switchMapMode('play')}>
-                        Play
+                        {t('map.play')}
                       </button>
-                      <button type="button" role="radio" aria-checked={editingScene} className={editingScene ? 'is-active' : ''} onClick={() => switchMapMode('edit')} title="Walls, doors, terrain, grid, fog and lighting">
-                        Edit scene
+                      <button type="button" role="radio" aria-checked={editingScene} className={editingScene ? 'is-active' : ''} onClick={() => switchMapMode('edit')} title={t('map.editSceneHint')}>
+                        {t('map.editScene')}
                       </button>
                     </div>
                   )
@@ -701,9 +716,9 @@ export function Campaign({ user }: { user: User }) {
                     className={`toggle toggle--sm${followTable ? ' toggle--on' : ''}`}
                     onClick={() => setFollowTable((f) => !f)}
                     aria-pressed={followTable}
-                    title="Table screens show what you're looking at"
+                    title={t('map.tableFollowsTitle')}
                   >
-                    Table follows me
+                    {t('map.tableFollows')}
                   </button>
                 )}
               </MapToolbar>
@@ -734,7 +749,7 @@ export function Campaign({ user }: { user: User }) {
                 action={
                   isGm || myTurn ? (
                     <button type="button" className="btn btn--sm btn--primary" onClick={() => send({ type: 'combat:turn', dir: 'next' })}>
-                      {isGm ? (combat.activeId ? 'Next' : 'Start') : 'End turn'}
+                      {isGm ? (combat.activeId ? t('combat.next') : t('combat.start')) : t('token.endTurn')}
                     </button>
                   ) : undefined
                 }
@@ -744,17 +759,19 @@ export function Campaign({ user }: { user: User }) {
           {visionPreview ? (
             <div className="map-banner map-banner--preview" role="status">
               <span>
-                {visionPreview.kind === 'player' ? `Viewing as ${previewName}: only what they can see is shown` : `Seeing through ${previewName}`}
+                {visionPreview.kind === 'player'
+                  ? t('map.bannerPreviewPlayer', { name: previewName ?? '' })
+                  : t('map.bannerPreviewToken', { name: previewName ?? '' })}
               </span>
               <button type="button" className="btn btn--sm" onClick={() => setPreviewKey(null)}>
-                GM view
+                {t('map.gmView')}
               </button>
             </div>
           ) : isGm && state.scene && state.scene.id !== state.activeSceneId && (
             <div className="map-banner">
-              <span>Preparing: players can't see this scene</span>
+              <span>{t('map.bannerPreparing')}</span>
               <button type="button" className="btn btn--sm btn--primary" onClick={() => send({ type: 'scene:activate', sceneId: state.scene!.id })}>
-                Show to players
+                {t('map.bannerShowPlayers')}
               </button>
             </div>
           )}
@@ -809,7 +826,7 @@ export function Campaign({ user }: { user: User }) {
         </div>
 
         <div className="campaign__right">
-          <Section title="Dice" className="campaign__dice" tab="dice">
+          <Section title={t('dice.title')} className="campaign__dice" tab="dice">
             <DiceTray isGm={isGm} disabled={state.status !== 'open'} onRoll={send} />
             <div className="campaign__last">
               <LastRoll state={state} userId={hello.you.userId} />
@@ -817,11 +834,11 @@ export function Campaign({ user }: { user: User }) {
           </Section>
 
           <Section
-            title="Log"
+            title={t('log.title')}
             className="campaign__log"
             tab="log"
             headerRight={
-              <div className="log-filter" role="tablist" aria-label="Filter log">
+              <div className="log-filter" role="tablist" aria-label={t('log.filterLabel')}>
                 {(['all', 'roll', 'chat'] as const).map((f) => (
                   <button
                     key={f}
@@ -831,7 +848,7 @@ export function Campaign({ user }: { user: User }) {
                     className={logFilter === f ? 'is-active' : ''}
                     onClick={() => setLogFilter(f)}
                   >
-                    {f === 'all' ? 'All' : f === 'roll' ? 'Rolls' : 'Chat'}
+                    {f === 'all' ? t('log.all') : f === 'roll' ? t('log.rolls') : t('log.chat')}
                   </button>
                 ))}
               </div>
@@ -843,25 +860,38 @@ export function Campaign({ user }: { user: User }) {
       </div>
       </SceneTokensProvider>
 
-      <nav className="tabbar" aria-label="Sections">
-        {(['map', 'sheet', 'dice', 'log', 'party'] as const).map((t) => {
-          const active = tab === t || (t === 'sheet' && inCenter);
-          const label = t === 'party' && isGm ? 'Manage' : t === 'sheet' ? (isGm ? 'Play' : 'Sheet') : t[0]!.toUpperCase() + t.slice(1);
-          const targetTab = t === 'sheet' ? (inCenter ? tab : 'sheet') : t;
+      <nav className="tabbar" aria-label={t('nav.mainView')}>
+        {(['map', 'sheet', 'dice', 'log', 'party'] as const).map((tabId) => {
+          const active = tab === tabId || (tabId === 'sheet' && inCenter);
+          const label =
+            tabId === 'party'
+              ? isGm
+                ? t('nav.manage')
+                : t('nav.party')
+              : tabId === 'sheet'
+                ? isGm
+                  ? t('nav.play')
+                  : t('nav.sheet')
+                : tabId === 'map'
+                  ? t('nav.map')
+                  : tabId === 'dice'
+                    ? t('nav.dice')
+                    : t('nav.log');
+          const targetTab = tabId === 'sheet' ? (inCenter ? tab : 'sheet') : tabId;
           return (
             <button
-              key={t}
+              key={tabId}
               type="button"
               className={active ? 'is-active' : ''}
               onClick={() => setTab(targetTab)}
             >
               <span className="tabbar__icon">
-                <TabIcon tab={t} />
-                {t === 'sheet' &&
+                <TabIcon tab={tabId} />
+                {tabId === 'sheet' &&
                   (combat ? (
                     <span className="tabbar__live" aria-label="combat in progress" />
                   ) : unreadHandouts > 0 || unreadWiki > 0 ? (
-                    <span className="tabbar__dot" aria-label="unread handouts or wiki pages" />
+                    <span className="tabbar__dot" aria-label="unread" />
                   ) : null)}
               </span>
               <span className="tabbar__label">{label}</span>
@@ -881,7 +911,7 @@ export function Campaign({ user }: { user: User }) {
       {handoutNotice && tab !== 'handouts' && (
         <div className="handout-notice" role="status">
           <span className="handout-notice__text">
-            <span>{handoutNotice.updated ? 'Handout updated: ' : 'New handout: '}</span>
+            <span>{handoutNotice.updated ? t('handouts.noticeUpdated') : t('handouts.noticeNew')}</span>
             {handoutNotice.title}
           </span>
           <button
@@ -892,9 +922,9 @@ export function Campaign({ user }: { user: User }) {
               dismissHandoutNotice();
             }}
           >
-            Open
+            {t('common.open')}
           </button>
-          <button type="button" className="btn btn--sm btn--ghost" onClick={dismissHandoutNotice} aria-label="Dismiss">
+          <button type="button" className="btn btn--sm btn--ghost" onClick={dismissHandoutNotice} aria-label={t('common.dismiss')}>
             ✕
           </button>
         </div>
@@ -947,42 +977,44 @@ function TabIcon({ tab }: { tab: 'map' | 'sheet' | 'dice' | 'log' | 'party' }) {
 }
 
 function SideTabs({ value, onChange, online, playing }: { value: SideTab; onChange: (t: SideTab) => void; online: number; playing: boolean }) {
-  const tab = (t: SideTab, label: ReactNode) => (
-    <button type="button" role="tab" aria-selected={value === t} className={value === t ? 'is-active' : ''} onClick={() => onChange(t)}>
+  const { t } = useI18n();
+  const tab = (side: SideTab, label: ReactNode) => (
+    <button type="button" role="tab" aria-selected={value === side} className={value === side ? 'is-active' : ''} onClick={() => onChange(side)}>
       {label}
     </button>
   );
   return (
-    <div className="segmented segmented--full side-tabs" role="tablist" aria-label="Sidebar">
-      {tab('scenes', 'Scenes')}
-      {tab('party', <>Party <span className="side-tabs__count">{online}</span></>)}
-      {tab('sound', <>Sound{playing && <span className="side-tabs__playing" aria-label="playing" />}</>)}
+    <div className="segmented segmented--full side-tabs" role="tablist" aria-label={t('nav.manage')}>
+      {tab('scenes', t('nav.scenes'))}
+      {tab('party', <>{t('nav.party')} <span className="side-tabs__count">{online}</span></>)}
+      {tab('sound', <>{t('nav.sound')}{playing && <span className="side-tabs__playing" />}</>)}
     </div>
   );
 }
 
 /** Phones: the sheet, the combat tracker, handouts and the compendium share a tab, with this switch at the top. */
 function MobileSwitch({ tab, setTab, live, unread }: { tab: Tab; setTab: (t: Tab) => void; live: boolean; unread: number }) {
+  const { t } = useI18n();
   const unreadWiki = useWikiUnreadCount();
   return (
-    <div className="segmented segmented--full mobile-switch" role="tablist" aria-label="Sheet, combat, handouts or compendium">
+    <div className="segmented segmented--full mobile-switch" role="tablist" aria-label={t('nav.mainView')}>
       <button type="button" role="tab" aria-selected={tab === 'sheet'} className={tab === 'sheet' ? 'is-active' : ''} onClick={() => setTab('sheet')}>
-        Sheet
+        {t('nav.sheet')}
       </button>
       <button type="button" role="tab" aria-selected={tab === 'combat'} className={tab === 'combat' ? 'is-active' : ''} onClick={() => setTab('combat')}>
-        Combat
-        {live && <span className="center-switch__live" aria-label="in progress" />}
+        {t('nav.combat')}
+        {live && <span className="center-switch__live" />}
       </button>
       <button type="button" role="tab" aria-selected={tab === 'handouts'} className={tab === 'handouts' ? 'is-active' : ''} onClick={() => setTab('handouts')}>
-        Handouts
-        {unread > 0 && <span className="center-switch__unread" aria-label={`${unread} unread`}>{unread}</span>}
+        {t('nav.handouts')}
+        {unread > 0 && <span className="center-switch__unread">{unread}</span>}
       </button>
       <button
         type="button"
         role="tab"
         aria-selected={tab === 'compendium' || tab === 'wiki'}
-        aria-label={unreadWiki > 0 ? `Compendium, ${unreadWiki} new wiki pages` : 'Compendium'}
-        title="Compendium"
+        aria-label={t('nav.compendium')}
+        title={t('nav.compendium')}
         className={`mobile-switch__icon${tab === 'compendium' || tab === 'wiki' ? ' is-active' : ''}`}
         onClick={() => setTab(tab === 'wiki' ? 'wiki' : 'compendium')}
       >
@@ -995,14 +1027,15 @@ function MobileSwitch({ tab, setTab, live, unread }: { tab: Tab; setTab: (t: Tab
 
 /** The Compendium's two modes: searching rules and visible pages, or managing the campaign wiki. */
 function KnowledgeModes({ tab, setTab, unreadWiki }: { tab: Tab; setTab: (t: Tab) => void; unreadWiki: number }) {
+  const { t } = useI18n();
   return (
-    <div className="segmented knowledge-modes" role="tablist" aria-label="Compendium mode">
+    <div className="segmented knowledge-modes" role="tablist" aria-label={t('nav.compendium')}>
       <button type="button" role="tab" aria-selected={tab === 'compendium'} className={tab === 'compendium' ? 'is-active' : ''} onClick={() => setTab('compendium')}>
-        Search
+        {t('compendium.search')}
       </button>
       <button type="button" role="tab" aria-selected={tab === 'wiki'} className={tab === 'wiki' ? 'is-active' : ''} onClick={() => setTab('wiki')}>
-        Campaign wiki
-        {unreadWiki > 0 && <span className="center-switch__unread" aria-label={`${unreadWiki} new`}>{unreadWiki}</span>}
+        {t('nav.wiki')}
+        {unreadWiki > 0 && <span className="center-switch__unread">{unreadWiki}</span>}
       </button>
     </div>
   );
@@ -1019,12 +1052,13 @@ function BookIcon() {
 
 /** On phones the log lives on another tab, so show your latest roll right under the tray. */
 function LastRoll({ state, userId }: { state: ReturnType<typeof useGameSocket>['state']; userId?: string }) {
+  const { t } = useI18n();
   const last = [...state.log].reverse().find((e) => e.kind === 'roll' && e.author.userId === userId);
   if (!last || last.kind !== 'roll') return null;
   return (
     <div className="last-roll" key={last.id}>
       <div className="last-roll__head">
-        <span>Your last roll</span>
+        <span>{t('dice.yourLastRoll')}</span>
         {last.label && (
           <span className="entry__label">
             <RichText text={last.label} inline />

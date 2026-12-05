@@ -1,6 +1,7 @@
 import type { CharacterRecord, ClientMessage, Member, Token } from '@dnd/protocol';
 import { LIGHT_PRESETS, computeCharacter, lightPreset, monsterSenses, monsterSensesText, type LightPresetId, type LightSource, type TokenSenses } from '@dnd/rules';
 import { useEffect, useState } from 'react';
+import { useI18n } from '../lib/i18n';
 import { useKnowledge } from '../lib/knowledge';
 import { monsterIdForName } from './combat/monsterForToken';
 
@@ -35,12 +36,13 @@ function FeetInput({ value, placeholder, label, onCommit }: { value: number | un
 
 /** Light source picker: none, a 2024 preset, or custom bright/dim distances. Owners may use it too. */
 export function LightPicker({ token, send }: { token: Token; send: Send }) {
+  const { t, dnd } = useI18n();
   const light = token.light;
   const setLight = (next: LightSource | null) => send({ type: 'vision:token', tokenId: token.id, light: next });
   return (
     <>
       <label className="field-row">
-        <span>Light</span>
+        <span>{t('scenes.light')}</span>
         <select
           value={light?.preset ?? ''}
           onChange={(e) => {
@@ -49,24 +51,24 @@ export function LightPicker({ token, send }: { token: Token; send: Send }) {
             else setLight(lightPreset(id) ?? { preset: 'custom', bright: light?.bright ?? 10, dim: light?.dim ?? 10 });
           }}
         >
-          <option value="">None</option>
+          <option value="">{t('common.none')}</option>
           {LIGHT_PRESETS.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.label} ({p.bright}/{p.dim} ft)
+              {dnd.lightPreset(p.id, p.label)} ({p.bright}/{p.dim} {t('common.ft')})
             </option>
           ))}
-          <option value="custom">Custom…</option>
+          <option value="custom">{t('token.custom')}</option>
         </select>
       </label>
       {light?.preset === 'custom' && (
         <>
           <label className="field-row">
-            <span>Bright light (ft)</span>
-            <FeetInput label="Bright light radius" value={light.bright} onCommit={(v) => setLight({ ...light, bright: v ?? 0 })} />
+            <span>{t('token.brightLightFt')}</span>
+            <FeetInput label={t('token.brightLightFt')} value={light.bright} onCommit={(v) => setLight({ ...light, bright: v ?? 0 })} />
           </label>
           <label className="field-row">
-            <span>Dim light beyond (ft)</span>
-            <FeetInput label="Dim light beyond" value={light.dim} onCommit={(v) => setLight({ ...light, dim: v ?? 0 })} />
+            <span>{t('token.dimLightFt')}</span>
+            <FeetInput label={t('token.dimLightFt')} value={light.dim} onCommit={(v) => setLight({ ...light, dim: v ?? 0 })} />
           </label>
         </>
       )}
@@ -76,6 +78,7 @@ export function LightPicker({ token, send }: { token: Token; send: Send }) {
 
 /** GM fields for a token's light and senses. Darkvision left empty comes from the character sheet. */
 export function TokenVisionFields({ token, characters, send }: { token: Token; characters: CharacterRecord[]; send: Send }) {
+  const { t } = useI18n();
   const character = token.characterId ? characters.find((c) => c.id === token.characterId) : undefined;
   let fromSheet = 0;
   try {
@@ -88,24 +91,24 @@ export function TokenVisionFields({ token, characters, send }: { token: Token; c
     send({ type: 'vision:token', tokenId: token.id, senses: { ...senses, [key]: v } });
   return (
     <fieldset className="fields">
-      <legend>Light &amp; vision</legend>
+      <legend>{t('token.lightAndVision')}</legend>
       <LightPicker token={token} send={send} />
       <label className="field-row">
-        <span>Darkvision (ft)</span>
+        <span>{t('token.darkvisionFt')}</span>
         <FeetInput
-          label="Darkvision"
+          label={t('token.darkvisionFt')}
           value={senses.darkvision}
-          placeholder={character ? `${fromSheet} (sheet)` : '0'}
+          placeholder={character ? t('token.fromSheet', { value: fromSheet }) : '0'}
           onCommit={(v) => setSense('darkvision', v)}
         />
       </label>
       <label className="field-row">
-        <span>Blindsight (ft)</span>
-        <FeetInput label="Blindsight" value={senses.blindsight} placeholder="0" onCommit={(v) => setSense('blindsight', v)} />
+        <span>{t('token.blindsightFt')}</span>
+        <FeetInput label={t('token.blindsightFt')} value={senses.blindsight} placeholder="0" onCommit={(v) => setSense('blindsight', v)} />
       </label>
       <label className="field-row">
-        <span>Truesight (ft)</span>
-        <FeetInput label="Truesight" value={senses.truesight} placeholder="0" onCommit={(v) => setSense('truesight', v)} />
+        <span>{t('token.truesightFt')}</span>
+        <FeetInput label={t('token.truesightFt')} value={senses.truesight} placeholder="0" onCommit={(v) => setSense('truesight', v)} />
       </label>
       {!character && <StatBlockSenses token={token} send={send} />}
     </fieldset>
@@ -114,6 +117,7 @@ export function TokenVisionFields({ token, characters, send }: { token: Token; c
 
 /** For a token named after an SRD monster: copy the stat block's senses when they differ. */
 function StatBlockSenses({ token, send }: { token: Token; send: Send }) {
+  const { t } = useI18n();
   const { compendium, lazyData } = useKnowledge();
   const id = monsterIdForName(compendium, token.name);
   const monster = id ? lazyData?.monsters[id] : undefined;
@@ -122,7 +126,7 @@ function StatBlockSenses({ token, send }: { token: Token; send: Send }) {
   const have = token.senses ?? {};
   const same = (['darkvision', 'blindsight', 'truesight'] as const).every((k) => (have[k] ?? 0) === (wanted[k] ?? 0));
   if (same) return null;
-  const text = monsterSensesText({ senses: monster.senses, passivePerception: monster.passivePerception }).replace(/, Passive Perception \d+$|^Passive Perception \d+$/, '') || 'no special senses';
+  const text = monsterSensesText({ senses: monster.senses, passivePerception: monster.passivePerception }).replace(/, Passive Perception \d+$|^Passive Perception \d+$/, '') || '—';
   return (
     <button
       type="button"
@@ -130,7 +134,7 @@ function StatBlockSenses({ token, send }: { token: Token; send: Send }) {
       onClick={() => send({ type: 'vision:token', tokenId: token.id, senses: { darkvision: wanted.darkvision ?? 0, blindsight: wanted.blindsight, truesight: wanted.truesight } })}
       title={`${monster.name}: ${text}`}
     >
-      Use {monster.name}'s senses ({text})
+      {t('token.useSenses', { name: monster.name, text })}
     </button>
   );
 }
@@ -153,32 +157,32 @@ export function sheetDarkvision(characters: CharacterRecord[]): (token: Token) =
  * token ("token:<tokenId>"), e.g. to check what a goblin can see from where it stands.
  */
 export function VisionPreviewPicker({ members, tokens, value, onChange }: { members: Member[]; tokens: Token[]; value: string | null; onChange: (value: string | null) => void }) {
+  const { t } = useI18n();
   const players = members.filter((m) => m.role === 'player');
   return (
     <select
       className="vision-preview"
       value={value ?? ''}
       onChange={(e) => onChange(e.target.value || null)}
-      aria-label="Preview what a player or a token sees"
-      title="See the map as a player sees it, or through one token"
+      aria-label={t('map.gmView')}
     >
-      <option value="">GM view</option>
+      <option value="">{t('map.gmView')}</option>
       {players.length > 0 && (
-        <optgroup label="As a player">
+        <optgroup label={t('token.previewAsPlayer')}>
           {players.map((m) => (
             <option key={m.userId} value={`player:${m.userId}`}>
-              As {m.name}
+              {t('token.previewAs', { name: m.name })}
             </option>
           ))}
         </optgroup>
       )}
       {tokens.length > 0 && (
-        <optgroup label="Through one token">
+        <optgroup label={t('token.previewThroughToken')}>
           {[...tokens]
             .sort((a, b) => a.name.localeCompare(b.name))
-            .map((t) => (
-              <option key={t.id} value={`token:${t.id}`}>
-                Through {t.name}
+            .map((tok) => (
+              <option key={tok.id} value={`token:${tok.id}`}>
+                {t('token.previewThrough', { name: tok.name })}
               </option>
             ))}
         </optgroup>

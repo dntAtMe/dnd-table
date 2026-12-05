@@ -2,7 +2,6 @@ import {
   WIKI_ALIASES_MAX,
   WIKI_BODY_MAX,
   WIKI_CATEGORIES,
-  WIKI_CATEGORY_LABELS,
   WIKI_SECRET_MAX,
   WIKI_TAGS_MAX,
   WIKI_TITLE_MAX,
@@ -11,17 +10,12 @@ import {
 } from '@dnd/protocol';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { errorMessage } from '../../lib/api';
+import { useI18n } from '../../lib/i18n';
 import { IMAGE_ACCEPT, uploadFile } from '../../lib/uploads';
 import { LinkTextarea } from './LinkTextarea';
 import { WikiPageView } from './WikiPageView';
 import { awaitWikiPage, pageNameKey, useWiki, type WikiPage } from './wikiStore';
 import './wiki.css';
-
-const AUDIENCES: { value: WikiAudience; label: string }[] = [
-  { value: 'gm', label: 'GM only' },
-  { value: 'all', label: 'Everyone' },
-  { value: 'players', label: 'Some players' },
-];
 
 /** "Gundren, the dwarf ,, Rockseeker" → ["Gundren", "the dwarf", "Rockseeker"] */
 const splitList = (s: string) =>
@@ -51,6 +45,7 @@ interface WikiEditorProps {
 
 /** GM: writes or edits a page. Saving keeps the editor open; Done goes back to reading. */
 export function WikiEditor({ page, initialTitle = '', onClose }: WikiEditorProps) {
+  const { t, dnd } = useI18n();
   const { campaignId, pages, members, send } = useWiki();
   const players = useMemo(() => members.filter((m) => m.role === 'player'), [members]);
   const [title, setTitle] = useState(page?.title ?? initialTitle);
@@ -71,6 +66,12 @@ export function WikiEditor({ page, initialTitle = '', onClose }: WikiEditorProps
   const fileInput = useRef<HTMLInputElement>(null);
   const fileUrl = useObjectUrl(file);
 
+  const audiences: { value: WikiAudience; label: string }[] = [
+    { value: 'gm', label: t('common.gmOnly') },
+    { value: 'all', label: t('common.everyone') },
+    { value: 'players', label: t('common.somePlayers') },
+  ];
+
   const aliasList = useMemo(() => splitList(aliases), [aliases]);
   const tagList = useMemo(() => splitList(tags), [tags]);
   const cleanTitle = title.trim().replace(/\s+/g, ' ');
@@ -89,7 +90,7 @@ export function WikiEditor({ page, initialTitle = '', onClose }: WikiEditorProps
     if (/[[\]|]/.test([cleanTitle, ...aliasList].join(''))) return 'Names cannot contain [ ] or |.';
     if (aliasList.length > WIKI_ALIASES_MAX) return `At most ${WIKI_ALIASES_MAX} other names.`;
     if (tagList.length > WIKI_TAGS_MAX) return `At most ${WIKI_TAGS_MAX} tags.`;
-    if (tagList.some((t) => t.length > 40)) return 'Tags can be at most 40 characters.';
+    if (tagList.some((tag) => tag.length > 40)) return 'Tags can be at most 40 characters.';
     if (aliasList.some((a) => a.length > WIKI_TITLE_MAX)) return `Names can be at most ${WIKI_TITLE_MAX} characters.`;
     return null;
   }, [pages, page?.id, cleanTitle, aliasList, tagList]);
@@ -150,7 +151,7 @@ export function WikiEditor({ page, initialTitle = '', onClose }: WikiEditorProps
   };
 
   const remove = () => {
-    if (page && send && confirm(`Delete the page "${page.title}"? Links to it will show as missing.`)) {
+    if (page && send && confirm(t('wiki.deleteConfirm', { title: page.title }))) {
       send({ type: 'wiki:delete', pageId: page.id });
       onClose();
     }
@@ -160,7 +161,7 @@ export function WikiEditor({ page, initialTitle = '', onClose }: WikiEditorProps
   const shownImage = fileUrl ?? image?.url ?? null;
   const draft: WikiPage = {
     id: page?.id ?? 'draft',
-    title: cleanTitle || 'Untitled',
+    title: cleanTitle || t('handouts.untitled'),
     aliases: aliasList,
     category,
     tags: tagList,
@@ -177,13 +178,13 @@ export function WikiEditor({ page, initialTitle = '', onClose }: WikiEditorProps
   return (
     <form className="wiki-editor" onSubmit={save}>
       <div className="wiki-editor__head">
-        <h3>{page ? 'Edit page' : 'New page'}</h3>
-        <div className="segmented" role="tablist" aria-label="Edit or preview">
+        <h3>{page ? t('wiki.editPage') : t('wiki.newPage')}</h3>
+        <div className="segmented" role="tablist" aria-label={t('common.edit')}>
           <button type="button" role="tab" aria-selected={!preview} className={!preview ? 'is-active' : ''} onClick={() => setPreview(false)}>
-            Edit
+            {t('common.edit')}
           </button>
           <button type="button" role="tab" aria-selected={preview} className={preview ? 'is-active' : ''} onClick={() => setPreview(true)}>
-            Preview
+            {t('common.preview')}
           </button>
         </div>
       </div>
@@ -196,15 +197,15 @@ export function WikiEditor({ page, initialTitle = '', onClose }: WikiEditorProps
         <>
           <div className="wiki-editor__row">
             <label className="field wiki-editor__title">
-              <span>Title</span>
+              <span>{t('wiki.titleLabel')}</span>
               <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={WIKI_TITLE_MAX} placeholder="Gundren Rockseeker" required autoFocus={!page} />
             </label>
             <label className="field">
-              <span>Category</span>
+              <span>{t('wiki.categoryLabel')}</span>
               <select value={category} onChange={(e) => setCategory(e.target.value as WikiCategory)}>
                 {WIKI_CATEGORIES.map((c) => (
                   <option key={c} value={c}>
-                    {WIKI_CATEGORY_LABELS[c]}
+                    {dnd.wikiCategory(c)}
                   </option>
                 ))}
               </select>
@@ -212,17 +213,17 @@ export function WikiEditor({ page, initialTitle = '', onClose }: WikiEditorProps
           </div>
 
           <label className="field">
-            <span>Other names (comma separated; they link to this page too)</span>
+            <span>{t('wiki.aliasesLabel')}</span>
             <input value={aliases} onChange={(e) => setAliases(e.target.value)} placeholder="Gundren, the dwarf" />
           </label>
 
           <label className="field">
-            <span>Tags (comma separated)</span>
+            <span>{t('wiki.tagsLabel')}</span>
             <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="dwarf, patron, Phandalin" />
           </label>
 
           <div className="field">
-            <span>Image</span>
+            <span>{t('handouts.imageLabel')}</span>
             {shownImage && (
               <div className="wiki-editor__image">
                 <img src={shownImage} alt="" />
@@ -235,57 +236,57 @@ export function WikiEditor({ page, initialTitle = '', onClose }: WikiEditorProps
                     if (fileInput.current) fileInput.current.value = '';
                   }}
                 >
-                  Remove image
+                  {t('handouts.removeImage')}
                 </button>
               </div>
             )}
             <label className="file-input">
               <input ref={fileInput} type="file" accept={IMAGE_ACCEPT} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-              <span>{file ? file.name : shownImage ? 'Replace the image' : 'Add a portrait, map or picture (optional)'}</span>
+              <span>{file ? file.name : shownImage ? t('handouts.replaceImage') : t('wiki.addPortraitOpt')}</span>
             </label>
           </div>
 
           <div className="field">
-            <span>Text</span>
+            <span>{t('handouts.textLabel')}</span>
             <LinkTextarea
               value={body}
               onChange={setBody}
               rows={12}
               maxLength={WIKI_BODY_MAX}
-              aria-label="Text"
+              aria-label={t('handouts.textLabel')}
               exclude={page ? { kind: 'page', id: page.id } : undefined}
-              placeholder={'Plain text; leave a blank line between paragraphs.\nType [[ to link a page, spell, monster or rule. Names of pages link by themselves.'}
+              placeholder={t('wiki.textPlaceholder')}
             />
           </div>
 
           <div className="field wiki-editor__secret">
             <span>
-              Secret notes <span className="badge badge--gm">Never shown to players</span>
+              {t('wiki.secretNotes')} <span className="badge badge--gm">{t('wiki.neverShown')}</span>
             </span>
             <LinkTextarea
               value={secret}
               onChange={setSecret}
               rows={4}
               maxLength={WIKI_SECRET_MAX}
-              aria-label="Secret notes"
+              aria-label={t('wiki.secretNotes')}
               exclude={page ? { kind: 'page', id: page.id } : undefined}
-              placeholder="What the players don't know (yet)."
+              placeholder={t('wiki.secretPlaceholder')}
             />
           </div>
         </>
       )}
 
       <fieldset className="fields">
-        <legend>Who can read it</legend>
-        <div className="segmented segmented--full" role="radiogroup" aria-label="Who can read it">
-          {AUDIENCES.map((a) => (
+        <legend>{t('wiki.whoCanRead')}</legend>
+        <div className="segmented segmented--full" role="radiogroup" aria-label={t('wiki.whoCanRead')}>
+          {audiences.map((a) => (
             <button key={a.value} type="button" role="radio" aria-checked={audience === a.value} className={audience === a.value ? 'is-active' : ''} onClick={() => setAudience(a.value)}>
               {a.label}
             </button>
           ))}
         </div>
-        {audience === 'gm' && <p className="hint">Only you can see it. For players, links to it read as plain text.</p>}
-        {audience === 'all' && <p className="hint">Every player can read it (not the secret notes), including players who join later.</p>}
+        {audience === 'gm' && <p className="hint">{t('wiki.gmHint')}</p>}
+        {audience === 'all' && <p className="hint">{t('wiki.allHint')}</p>}
         {audience === 'players' &&
           (players.length ? (
             <div className="wiki-editor__players">
@@ -297,21 +298,21 @@ export function WikiEditor({ page, initialTitle = '', onClose }: WikiEditorProps
               ))}
             </div>
           ) : (
-            <p className="hint">No players have joined yet.</p>
+            <p className="hint">{t('handouts.noPlayersYet')}</p>
           ))}
       </fieldset>
 
       {(clash || error) && <p className="form-error">{clash ?? error}</p>}
       <div className="button-row">
         <button type="submit" className="btn btn--primary" disabled={busy || !cleanTitle || Boolean(clash) || !dirty}>
-          {busy ? 'Saving…' : page ? (dirty ? 'Save changes' : 'Saved') : 'Create page'}
+          {busy ? t('handouts.saving') : page ? (dirty ? t('handouts.saveChanges') : t('handouts.saved')) : t('wiki.createPage')}
         </button>
-        <button type="button" className="btn" onClick={() => ((page ? !dirty : !cleanTitle && !body.trim()) || confirm('Discard your changes?')) && onClose()}>
-          {page ? 'Done' : 'Cancel'}
+        <button type="button" className="btn" onClick={() => ((page ? !dirty : !cleanTitle && !body.trim()) || confirm(t('wiki.discardConfirm'))) && onClose()}>
+          {page ? t('common.done') : t('common.cancel')}
         </button>
         {page && (
           <button type="button" className="btn btn--ghost wiki-editor__delete" onClick={remove}>
-            Delete page
+            {t('wiki.deletePage')}
           </button>
         )}
       </div>

@@ -1,6 +1,7 @@
-import { WIKI_CATEGORY_LABELS, type Member } from '@dnd/protocol';
+import type { Member } from '@dnd/protocol';
 import { parseRefKey, type EntryRef } from '@dnd/rules';
 import { useMemo, type MouseEvent } from 'react';
+import { useI18n, type Locale, type MessageKey } from '../../lib/i18n';
 import { useLinkedText } from '../../lib/knowledge';
 import { RichText } from '../knowledge/RichText';
 import { openWikiPage, useCreatePageFromLink, useWiki, useWikiBacklinks, type WikiPage } from './wikiStore';
@@ -21,18 +22,19 @@ export interface WikiPageViewProps {
   onTag?: (tag: string) => void;
 }
 
-export function audienceLabel(page: WikiPage, members: Member[]): string {
-  if (page.audience === 'all') return 'Everyone';
+export function audienceLabel(page: WikiPage, members: Member[], t?: (key: MessageKey) => string): string {
+  if (page.audience === 'all') return t ? t('common.everyone') : 'Everyone';
   if (page.audience === 'players') {
     const names = members.filter((m) => page.userIds?.includes(m.userId)).map((m) => m.name);
-    return names.length ? names.join(', ') : 'Nobody yet';
+    return names.length ? names.join(', ') : t ? t('common.nobodyYet') : 'Nobody yet';
   }
-  return 'GM only';
+  return t ? t('common.gmOnly') : 'GM only';
 }
 
-export function formatWhen(iso: string): string {
+export function formatWhen(iso: string, locale: Locale = 'en'): string {
   const d = new Date(iso);
-  return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString();
+  const loc = locale === 'pl' ? 'pl-PL' : undefined;
+  return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString(loc);
 }
 
 /**
@@ -40,6 +42,7 @@ export function formatWhen(iso: string): string {
  * audience and secret notes. Works on its own, so it can also be a knowledge base popup.
  */
 export function WikiPageView({ page, compact = false, onNavigate, onEdit, onTag }: WikiPageViewProps) {
+  const { t, dnd, locale } = useI18n();
   const { isGm, members } = useWiki();
   const self = useMemo<EntryRef>(() => ({ kind: 'page', id: page.id }), [page.id]);
   const go = onNavigate ?? ((id: string) => openWikiPage(id));
@@ -48,30 +51,30 @@ export function WikiPageView({ page, compact = false, onNavigate, onEdit, onTag 
     <article className={`wiki-page${compact ? ' wiki-page--compact' : ''}`}>
       <header className="wiki-page__head">
         <div className="wiki-page__kicker">
-          <span className={`badge wiki-cat wiki-cat--${page.category}`}>{WIKI_CATEGORY_LABELS[page.category]}</span>
+          <span className={`badge wiki-cat wiki-cat--${page.category}`}>{dnd.wikiCategory(page.category)}</span>
           {isGm && page.audience && (
-            <span className={`badge${page.audience === 'gm' ? ' badge--gm' : ''}`} title="Who can see this page">
-              {audienceLabel(page, members)}
+            <span className={`badge${page.audience === 'gm' ? ' badge--gm' : ''}`} title={t('wiki.whoCanRead')}>
+              {audienceLabel(page, members, t)}
             </span>
           )}
           {isGm && onEdit && (
             <button type="button" className="btn btn--sm wiki-page__edit" onClick={onEdit}>
-              Edit
+              {t('common.edit')}
             </button>
           )}
         </div>
         <h2 className="wiki-page__title">{page.title}</h2>
-        {page.aliases.length > 0 && <p className="wiki-page__aliases">Also known as {page.aliases.join(', ')}</p>}
+        {page.aliases.length > 0 && <p className="wiki-page__aliases">{t('wiki.aka', { aliases: page.aliases.join(', ') })}</p>}
         {page.tags.length > 0 && (
           <ul className="wiki-tags" aria-label="Tags">
-            {page.tags.map((t) => (
-              <li key={t}>
+            {page.tags.map((tag) => (
+              <li key={tag}>
                 {onTag ? (
-                  <button type="button" className="wiki-tag" onClick={() => onTag(t)}>
-                    #{t}
+                  <button type="button" className="wiki-tag" onClick={() => onTag(tag)}>
+                    #{tag}
                   </button>
                 ) : (
-                  <span className="wiki-tag">#{t}</span>
+                  <span className="wiki-tag">#{tag}</span>
                 )}
               </li>
             ))}
@@ -88,13 +91,13 @@ export function WikiPageView({ page, compact = false, onNavigate, onEdit, onTag 
       {page.body.trim() ? (
         <WikiBody text={page.body} self={self} onNavigate={onNavigate} />
       ) : (
-        <p className="hint">{isGm ? 'Nothing written yet.' : 'Nothing here yet.'}</p>
+        <p className="hint">{isGm ? t('wiki.nothingWritten') : t('wiki.nothingHere')}</p>
       )}
 
       {isGm && page.secret?.trim() && (
-        <section className="wiki-secret" aria-label="Secret notes">
+        <section className="wiki-secret" aria-label={t('wiki.secretNotes')}>
           <h3 className="wiki-secret__title">
-            Secret notes <span className="badge badge--gm">Only you</span>
+            {t('wiki.secretNotes')} <span className="badge badge--gm">{t('wiki.onlyYou')}</span>
           </h3>
           <WikiBody text={page.secret} self={self} onNavigate={onNavigate} />
         </section>
@@ -104,8 +107,8 @@ export function WikiPageView({ page, compact = false, onNavigate, onEdit, onTag 
 
       {!compact && (
         <footer className="wiki-page__meta">
-          Updated {formatWhen(page.updatedAt)}
-          {page.authorName && ` · by ${page.authorName}`}
+          {t('wiki.updated', { when: formatWhen(page.updatedAt, locale) })}
+          {page.authorName && t('wiki.by', { author: page.authorName })}
         </footer>
       )}
     </article>
@@ -119,6 +122,7 @@ export function WikiPageView({ page, compact = false, onNavigate, onEdit, onTag 
  * text gives the same for keyboard users.
  */
 function WikiBody({ text, self, onNavigate }: { text: string; self: EntryRef; onNavigate?: (pageId: string) => void }) {
+  const { t } = useI18n();
   const segments = useLinkedText(text, self);
   const broken = useMemo(() => segments.filter((s) => s.broken).map((s) => s.target ?? s.text), [segments]);
   const create = useCreatePageFromLink();
@@ -144,9 +148,9 @@ function WikiBody({ text, self, onNavigate }: { text: string; self: EntryRef; on
       <RichText text={text} self={self} className="wiki-text" />
       {create && unique.length > 0 && (
         <p className="wiki-missing">
-          <span className="hint">Links to missing pages:</span>
+          <span className="hint">{t('wiki.missingLinks')}</span>
           {unique.map((name) => (
-            <button key={name} type="button" className="wiki-missing__add" onClick={() => create(name)} title={`Create a page called "${name}"`}>
+            <button key={name} type="button" className="wiki-missing__add" onClick={() => create(name)} title={t('wiki.createFromSearch', { title: name })}>
               + {name}
             </button>
           ))}
@@ -157,18 +161,19 @@ function WikiBody({ text, self, onNavigate }: { text: string; self: EntryRef; on
 }
 
 function Backlinks({ pageId, onNavigate }: { pageId: string; onNavigate: (pageId: string) => void }) {
+  const { t, dnd } = useI18n();
   const links = useWikiBacklinks(pageId);
   if (links.length === 0) return null;
   return (
-    <section className="wiki-backlinks" aria-label="Linked from">
-      <h3 className="wiki-backlinks__title">Linked from</h3>
+    <section className="wiki-backlinks" aria-label={t('wiki.linkedFrom')}>
+      <h3 className="wiki-backlinks__title">{t('wiki.linkedFrom')}</h3>
       <ul>
         {links.map((p) => (
           <li key={p.id}>
             <button type="button" className="wiki-backlinks__link" onClick={() => onNavigate(p.id)}>
               {p.title}
             </button>
-            <span className="wiki-backlinks__cat">{WIKI_CATEGORY_LABELS[p.category]}</span>
+            <span className="wiki-backlinks__cat">{dnd.wikiCategory(p.category)}</span>
           </li>
         ))}
       </ul>

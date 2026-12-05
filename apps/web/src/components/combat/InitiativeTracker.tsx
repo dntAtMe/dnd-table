@@ -1,8 +1,8 @@
 import type { ClientMessage, CombatView, CombatantView } from '@dnd/protocol';
-import { CONDITIONS, CONDITION_IDS, type ConditionId } from '@dnd/rules';
+import { CONDITIONS, CONDITION_IDS } from '@dnd/rules';
 import { useEffect, useState, type FormEvent } from 'react';
+import { useI18n } from '../../lib/i18n';
 import { EntityLink, MaybeLink } from '../knowledge/EntityLink';
-import { STATUS_LABEL } from './InitiativeStrip';
 import './combat.css';
 
 type Send = (msg: ClientMessage) => void;
@@ -19,50 +19,53 @@ interface Props {
 
 /** The turn order with full controls for the GM and own-character controls for players. */
 export function InitiativeTracker({ combat, isGm, userId, send, selectedId, onSelect }: Props) {
+  const { t, dnd } = useI18n();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const active = combat.combatants.find((c) => c.id === combat.activeId);
   const myTurn = !isGm && active !== undefined && active.ownerUserId === userId;
   const pending = combat.combatants.filter((c) => c.kind !== 'character' && c.initiative === null).length;
 
   const end = () => {
-    if (confirm('End combat? The turn order is cleared for everyone.')) send({ type: 'combat:end' });
+    if (confirm(t('combat.endConfirm'))) send({ type: 'combat:end' });
   };
 
   return (
     <div className="tracker">
       <div className="tracker__bar">
         <div className="tracker__round">
-          <span className="stat-label">Round</span>
+          <span className="stat-label">{t('combat.round')}</span>
           <strong>{combat.round}</strong>
         </div>
         {isGm ? (
           <>
-            <button type="button" className="btn btn--sm" onClick={() => send({ type: 'combat:turn', dir: 'prev' })} disabled={!combat.activeId} aria-label="Previous turn">
-              ‹ Prev
+            <button type="button" className="btn btn--sm" onClick={() => send({ type: 'combat:turn', dir: 'prev' })} disabled={!combat.activeId} aria-label={t('combat.prev')}>
+              {t('combat.prev')}
             </button>
             <button type="button" className="btn btn--sm btn--primary" onClick={() => send({ type: 'combat:turn', dir: 'next' })} disabled={combat.combatants.length === 0}>
-              {combat.activeId ? 'Next turn ›' : 'Start round 1'}
+              {combat.activeId ? t('combat.nextTurnArrow') : t('combat.startRound1')}
             </button>
             {pending > 0 && (
               <button type="button" className="btn btn--sm" onClick={() => send({ type: 'combat:roll-initiative' })}>
-                Roll for creatures ({pending})
+                {t('combat.rollCreatures', { count: pending })}
               </button>
             )}
             <button type="button" className="btn btn--sm btn--ghost btn--danger tracker__end" onClick={end}>
-              End combat
+              {t('combat.endCombat')}
             </button>
           </>
         ) : myTurn ? (
           <button type="button" className="btn btn--sm btn--primary" onClick={() => send({ type: 'combat:turn', dir: 'next' })}>
-            End my turn
+            {t('combat.endMyTurn')}
           </button>
         ) : (
-          <span className="muted tracker__whose">{active ? `${active.name}'s turn` : combat.activeId === null && combat.round === 1 ? 'Rolling initiative' : '…'}</span>
+          <span className="muted tracker__whose">
+            {active ? t('combat.whoseTurn', { name: active.name }) : combat.activeId === null && combat.round === 1 ? t('combat.rollingInit') : '…'}
+          </span>
         )}
       </div>
 
       {combat.combatants.length === 0 ? (
-        <p className="hint tracker__empty">{isGm ? 'Add party members, tokens or monsters to the fight.' : 'Waiting for the GM to set up the fight.'}</p>
+        <p className="hint tracker__empty">{isGm ? t('combat.emptyGm') : t('combat.emptyPlayer')}</p>
       ) : (
         <ol className="tracker__list">
           {combat.combatants.map((c) => {
@@ -88,14 +91,14 @@ export function InitiativeTracker({ combat, isGm, userId, send, selectedId, onSe
                       <MaybeLink entry={c.monsterId ? { kind: 'monster', id: c.monsterId } : null} hoverOnly>
                         {c.name}
                       </MaybeLink>
-                      {c.hidden && <span className="badge badge--hidden">Hidden</span>}
+                      {c.hidden && <span className="badge badge--hidden">{t('common.hidden')}</span>}
                     </span>
                     {c.conditions.length > 0 && (
                       <span className="combatant__conditions">
                         {c.conditions.map((id) => (
                           <span key={id} className="combatant__condition">
                             <MaybeLink entry={{ kind: 'condition', id }} hoverOnly>
-                              {CONDITIONS[id as ConditionId]?.name ?? id}
+                              {dnd.condition(id)}
                             </MaybeLink>
                           </span>
                         ))}
@@ -103,8 +106,8 @@ export function InitiativeTracker({ combat, isGm, userId, send, selectedId, onSe
                     )}
                   </button>
                   {c.ac != null && (
-                    <span className="combatant__ac" title="Armor Class">
-                      <span className="stat-label">AC</span>
+                    <span className="combatant__ac" title={t('sheet.ac')}>
+                      <span className="stat-label">{t('sheet.ac')}</span>
                       {c.ac}
                     </span>
                   )}
@@ -121,6 +124,7 @@ export function InitiativeTracker({ combat, isGm, userId, send, selectedId, onSe
 }
 
 function InitiativeCell({ combatant: c, editable, send }: { combatant: CombatantView; editable: boolean; send: Send }) {
+  const { t } = useI18n();
   const [value, setValue] = useState(c.initiative?.toString() ?? '');
   useEffect(() => setValue(c.initiative?.toString() ?? ''), [c.initiative]);
   if (!editable) return <span className="combatant__init">{c.initiative ?? '–'}</span>;
@@ -140,11 +144,11 @@ function InitiativeCell({ combatant: c, editable, send }: { combatant: Combatant
         onBlur={commit}
         onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
         placeholder="–"
-        aria-label={`Initiative for ${c.name}`}
+        aria-label={`${t('combat.initiative')}: ${c.name}`}
       />
       {c.initiative === null && (
-        <button type="button" className="combatant__roll" onClick={() => send({ type: 'combat:initiative', combatantId: c.id })} title="Roll initiative">
-          Roll
+        <button type="button" className="combatant__roll" onClick={() => send({ type: 'combat:initiative', combatantId: c.id })}>
+          {t('dice.roll')}
         </button>
       )}
     </span>
@@ -152,6 +156,7 @@ function InitiativeCell({ combatant: c, editable, send }: { combatant: Combatant
 }
 
 function HealthCell({ combatant: c }: { combatant: CombatantView }) {
+  const { dnd } = useI18n();
   if (c.hp != null && c.hpMax != null) {
     const pct = Math.max(0, Math.min(100, (c.hp / c.hpMax) * 100));
     return (
@@ -167,11 +172,12 @@ function HealthCell({ combatant: c }: { combatant: CombatantView }) {
       </span>
     );
   }
-  if (c.status) return <span className={`combatant__status combatant__status--${c.status}`}>{STATUS_LABEL[c.status]}</span>;
+  if (c.status) return <span className={`combatant__status combatant__status--${c.status}`}>{dnd.healthStatus(c.status)}</span>;
   return <span className="combatant__hp muted">–</span>;
 }
 
 function CombatantControls({ combatant: c, isGm, send }: { combatant: CombatantView; isGm: boolean; send: Send }) {
+  const { t, dnd } = useI18n();
   const [amount, setAmount] = useState('');
   const tracksHp = c.hpMax != null;
 
@@ -190,20 +196,20 @@ function CombatantControls({ combatant: c, isGm, send }: { combatant: CombatantV
     <div className="combatant__controls">
       {tracksHp ? (
         <form className="combatant__hp-form" onSubmit={submit}>
-          <input type="number" inputMode="numeric" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount" aria-label="Hit point amount" />
+          <input type="number" inputMode="numeric" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={t('sheet.amount')} aria-label={t('sheet.amount')} />
           <button type="submit" className="btn btn--sm btn--danger" disabled={!amount}>
-            Damage
+            {t('sheet.damage')}
           </button>
           <button type="button" className="btn btn--sm" disabled={!amount} onClick={() => apply('heal')}>
-            Heal
+            {t('sheet.heal')}
           </button>
           <button type="button" className="btn btn--sm btn--ghost" disabled={!amount} onClick={() => apply('temp')}>
-            Temp
+            {t('sheet.temp')}
           </button>
         </form>
       ) : null}
       {isGm && c.kind !== 'character' && <StatsEditor combatant={c} send={send} />}
-      <div className="chips" role="group" aria-label="Conditions">
+      <div className="chips" role="group" aria-label={t('sheet.conditions')}>
         {CONDITION_IDS.map((id) => {
           const on = c.conditions.includes(id);
           return (
@@ -216,7 +222,7 @@ function CombatantControls({ combatant: c, isGm, send }: { combatant: CombatantV
               onClick={() => send({ type: 'combat:condition', combatantId: c.id, condition: id, on: !on })}
             >
               <EntityLink entry={{ kind: 'condition', id }} hoverOnly>
-                {CONDITIONS[id].name}
+                {dnd.condition(id)}
               </EntityLink>
             </button>
           );
@@ -225,10 +231,10 @@ function CombatantControls({ combatant: c, isGm, send }: { combatant: CombatantV
       {isGm && (
         <div className="combatant__gm">
           <button type="button" className={`toggle toggle--sm${c.hidden ? ' toggle--on' : ''}`} aria-pressed={c.hidden} onClick={() => send({ type: 'combat:update', combatantId: c.id, hidden: !c.hidden })}>
-            {c.hidden ? 'Hidden from players' : 'Visible to players'}
+            {c.hidden ? t('token.hiddenFromPlayers') : t('token.visibleToPlayers')}
           </button>
           <button type="button" className="btn btn--sm btn--ghost btn--danger" onClick={() => send({ type: 'combat:remove', combatantId: c.id })}>
-            Remove
+            {t('common.remove')}
           </button>
         </div>
       )}
@@ -238,6 +244,7 @@ function CombatantControls({ combatant: c, isGm, send }: { combatant: CombatantV
 
 /** GM: AC and maximum HP for creatures that aren't SRD monsters or characters (e.g. plain tokens). */
 export function StatsEditor({ combatant: c, send }: { combatant: CombatantView; send: Send }) {
+  const { t } = useI18n();
   const [ac, setAc] = useState(c.ac?.toString() ?? '');
   const [hpMax, setHpMax] = useState(c.hpMax?.toString() ?? '');
   useEffect(() => setAc(c.ac?.toString() ?? ''), [c.ac]);
@@ -247,7 +254,7 @@ export function StatsEditor({ combatant: c, send }: { combatant: CombatantView; 
   return (
     <div className="combatant__stats">
       <label className="field-row">
-        <span>AC</span>
+        <span>{t('sheet.ac')}</span>
         <input
           type="number"
           inputMode="numeric"
@@ -257,7 +264,7 @@ export function StatsEditor({ combatant: c, send }: { combatant: CombatantView; 
         />
       </label>
       <label className="field-row">
-        <span>Max HP</span>
+        <span>{t('combat.maxHp')}</span>
         <input
           type="number"
           inputMode="numeric"

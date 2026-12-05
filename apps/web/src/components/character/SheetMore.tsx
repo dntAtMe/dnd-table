@@ -1,5 +1,6 @@
 import { ARMOR, WEAPONS, spellLight, type CharacterSpell, type EntryKind, type SpellDef } from '@dnd/rules';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useI18n, type Locale } from '../../lib/i18n';
 import { useKnowledge } from '../../lib/knowledge';
 import { useCharacterToken } from '../../lib/sceneTokens';
 import { MaybeLink } from '../knowledge/EntityLink';
@@ -7,7 +8,9 @@ import { RichText } from '../knowledge/RichText';
 import { Pips } from './SheetCore';
 import { signed, type CharacterActions } from './useCharacter';
 
-const ORDINAL = ['Cantrips', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
+const ORDINAL_EN = ['Cantrips', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
+const ORDINAL_PL = ['Sztuczki', '1.', '2.', '3.', '4.', '5.', '6.', '7.', '8.', '9.'];
+const ordinals = (locale: Locale) => (locale === 'pl' ? ORDINAL_PL : ORDINAL_EN);
 
 /** Loads the SRD spell list on first use (it's the biggest chunk of reference data). */
 function useSpells(): Record<string, SpellDef> | null {
@@ -34,11 +37,13 @@ function spellDamage(spell: SpellDef, slot: number, characterLevel: number): str
 }
 
 export function SpellsTab({ a }: { a: CharacterActions }) {
+  const { t, dnd, locale } = useI18n();
   const { data, derived, canEdit } = a;
   const sc = derived.spellcasting;
   const spells = useSpells();
   const [picking, setPicking] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
+  const ord = ordinals(locale);
 
   const setSlotsLeft = (level: number, left: number) => {
     const max = sc?.slots[level - 1] ?? 0;
@@ -67,41 +72,41 @@ export function SpellsTab({ a }: { a: CharacterActions }) {
       {sc ? (
         <section className="sheet-card spell-stats">
           <div className="stat">
-            <span className="stat-label">Ability</span>
-            <strong>{sc.ability.toUpperCase()}</strong>
+            <span className="stat-label">{t('sheet.spellAbility')}</span>
+            <strong>{dnd.abilityShort(sc.ability)}</strong>
           </div>
           <div className="stat">
-            <span className="stat-label">Save DC</span>
+            <span className="stat-label">{t('sheet.spellSaveDc')}</span>
             <strong>{sc.saveDc}</strong>
           </div>
-          <button type="button" className="stat stat--roll" onClick={() => a.rollD20('attack', 'Spell attack', sc.attackBonus)}>
-            <span className="stat-label">Spell attack</span>
+          <button type="button" className="stat stat--roll" onClick={() => a.rollD20('attack', t('sheet.spellAttack'), sc.attackBonus)}>
+            <span className="stat-label">{t('sheet.spellAttack')}</span>
             <strong>{signed(sc.attackBonus)}</strong>
           </button>
           <div className="stat">
-            <span className="stat-label">Prepared</span>
+            <span className="stat-label">{t('sheet.prepared')}</span>
             <strong>
               {prepared}/{sc.prepared}
             </strong>
           </div>
           <div className="stat">
-            <span className="stat-label">Cantrips</span>
+            <span className="stat-label">{t('sheet.cantrips')}</span>
             <strong>
               {cantrips}/{sc.cantrips}
             </strong>
           </div>
         </section>
       ) : (
-        <p className="hint">This class doesn't cast spells, but you can still track spells from feats or species traits.</p>
+        <p className="hint">{t('sheet.noSpellcastingHint')}</p>
       )}
 
       {sc && sc.slots.some(Boolean) && (
         <section className="sheet-card">
-          <h3>{sc.pact ? 'Pact Magic slots (Short Rest)' : 'Spell slots'}</h3>
+          <h3>{sc.pact ? t('sheet.pactSlots') : t('sheet.spellSlots')}</h3>
           {sc.slots.map((max, i) =>
             max ? (
               <div key={i} className="pips-row">
-                <span>{ORDINAL[i + 1]} level</span>
+                <span>{t('sheet.spellLevel', { ordinal: ord[i + 1]! })}</span>
                 <Pips count={max} used={max - (data.state.slotsUsed[i] ?? 0)} disabled={!canEdit} onChange={(left) => setSlotsLeft(i + 1, left)} />
               </div>
             ) : null,
@@ -111,18 +116,18 @@ export function SpellsTab({ a }: { a: CharacterActions }) {
 
       <section className="sheet-card">
         <div className="sheet-card__head">
-          <h3>Spells</h3>
+          <h3>{t('sheet.spells')}</h3>
           {canEdit && (
             <button type="button" className="btn btn--sm" onClick={() => setPicking((p) => !p)}>
-              {picking ? 'Done' : '+ Add spell'}
+              {picking ? t('common.done') : t('sheet.addSpell')}
             </button>
           )}
         </div>
         {picking && <SpellPicker a={a} spells={spells} onClose={() => setPicking(false)} />}
-        {data.spells.length === 0 && !picking && <p className="hint">No spells yet.</p>}
+        {data.spells.length === 0 && !picking && <p className="hint">{t('sheet.noSpells')}</p>}
         {byLevel.map(([level, list]) => (
           <div key={level} className="spell-group">
-            <h4>{ORDINAL[level]}</h4>
+            <h4>{level === 0 ? ord[0] : locale === 'pl' ? t('sheet.spellLevel', { ordinal: ord[level]! }) : ord[level]}</h4>
             <ul>
               {list.map(({ spell, index }) => {
                 const def = spell.spellId ? spells?.[spell.spellId] : undefined;
@@ -136,8 +141,8 @@ export function SpellsTab({ a }: { a: CharacterActions }) {
                           checked={spell.prepared}
                           disabled={!canEdit}
                           onChange={(e) => updateSpell(index, { prepared: e.target.checked })}
-                          aria-label={`${spell.name} prepared`}
-                          title="Prepared"
+                          aria-label={`${spell.name} (${t('sheet.prepared')})`}
+                          title={t('sheet.prepared')}
                         />
                       )}
                       <button type="button" className="spell__name" onClick={() => setOpen(open === index ? null : index)}>
@@ -148,12 +153,12 @@ export function SpellsTab({ a }: { a: CharacterActions }) {
                         {def?.ritual && <span className="badge">R</span>}
                       </button>
                       {def?.attack && sc && (
-                        <button type="button" className="roll-btn" onClick={() => a.rollD20('attack', `${spell.name} attack`, sc.attackBonus)}>
+                        <button type="button" className="roll-btn" onClick={() => a.rollD20('attack', `${spell.name} (${t('sheet.attackRoll')})`, sc.attackBonus)}>
                           {signed(sc.attackBonus)}
                         </button>
                       )}
                       {damage && (
-                        <button type="button" className="roll-btn roll-btn--damage" onClick={() => a.rollDamage(`${spell.name} damage`, damage)}>
+                        <button type="button" className="roll-btn roll-btn--damage" onClick={() => a.rollDamage(`${spell.name} (${t('sheet.damage')})`, damage)}>
                           {damage}
                         </button>
                       )}
@@ -172,7 +177,7 @@ export function SpellsTab({ a }: { a: CharacterActions }) {
                         {spell.notes && <RichText text={spell.notes} className="prose" />}
                         {canEdit && (
                           <button type="button" className="btn btn--sm btn--danger" onClick={() => updateSpell(index, null)}>
-                            Remove
+                            {t('common.remove')}
                           </button>
                         )}
                       </div>
@@ -193,6 +198,7 @@ export function SpellsTab({ a }: { a: CharacterActions }) {
  * character's token on the current map, or puts it out again.
  */
 function SpellLightButton({ a, spellId }: { a: CharacterActions; spellId: string }) {
+  const { t } = useI18n();
   const placed = useCharacterToken(a.id);
   const light = spellLight(spellId);
   if (!light || !placed || !a.canEdit) return null;
@@ -206,18 +212,18 @@ function SpellLightButton({ a, spellId }: { a: CharacterActions; spellId: string
       onClick={() => send({ type: 'vision:token', tokenId: token.id, light: lit ? null : light })}
       title={
         lit
-          ? 'Put out the light on your token'
-          : light.bright
-            ? `Your token sheds Bright Light for ${light.bright} ft and Dim Light for ${light.dim} ft more`
-            : `Your token sheds Dim Light for ${light.dim} ft`
+          ? t('sheet.putOutLight')
+          : `${t('sheet.lightToken')} (${light.bright ? `${light.bright}/` : ''}${light.dim} ${t('common.ft')})`
       }
     >
-      {lit ? 'Put out' : 'Light token'}
+      {lit ? t('sheet.putOutLight') : t('sheet.lightToken')}
     </button>
   );
 }
 
 function SpellPicker({ a, spells, onClose }: { a: CharacterActions; spells: Record<string, SpellDef> | null; onClose: () => void }) {
+  const { t, locale } = useI18n();
+  const ord = ordinals(locale);
   const { data, derived } = a;
   const [query, setQuery] = useState('');
   const [classOnly, setClassOnly] = useState(true);
@@ -240,14 +246,14 @@ function SpellPicker({ a, spells, onClose }: { a: CharacterActions; spells: Reco
   return (
     <div className="picker">
       <div className="picker__controls">
-        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search SRD spells" autoFocus />
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('sheet.searchSpells')} autoFocus />
         <label className="check">
           <input type="checkbox" checked={classOnly} onChange={(e) => setClassOnly(e.target.checked)} />
-          My class, up to level {maxLevel}
+          {t('sheet.myClassUpTo', { level: maxLevel })}
         </label>
       </div>
       {!spells ? (
-        <p className="hint">Loading spells…</p>
+        <p className="hint">{t('sheet.loadingSpells')}</p>
       ) : (
         <ul className="picker__list">
           {results.map((s) => (
@@ -255,12 +261,12 @@ function SpellPicker({ a, spells, onClose }: { a: CharacterActions; spells: Reco
               <button type="button" onClick={() => add({ spellId: s.id, name: s.name, level: s.level, prepared: s.level > 0 })}>
                 <span>{s.name}</span>
                 <span className="muted">
-                  {ORDINAL[s.level]} · {s.school}
+                  {ord[s.level]} · {s.school}
                 </span>
               </button>
             </li>
           ))}
-          {results.length === 0 && <li className="hint">No matches.</li>}
+          {results.length === 0 && <li className="hint">{t('compendium.noMatchShort')}</li>}
         </ul>
       )}
       <form
@@ -272,33 +278,34 @@ function SpellPicker({ a, spells, onClose }: { a: CharacterActions; spells: Reco
           setCustom({ name: '', level: 0 });
         }}
       >
-        <input value={custom.name} onChange={(e) => setCustom({ ...custom, name: e.target.value })} placeholder="Or a custom spell" maxLength={80} />
-        <select value={custom.level} onChange={(e) => setCustom({ ...custom, level: Number(e.target.value) })} aria-label="Spell level">
-          {ORDINAL.map((o, i) => (
+        <input value={custom.name} onChange={(e) => setCustom({ ...custom, name: e.target.value })} placeholder={t('sheet.customSpellPlaceholder')} maxLength={80} />
+        <select value={custom.level} onChange={(e) => setCustom({ ...custom, level: Number(e.target.value) })} aria-label={t('sheet.spells')}>
+          {ord.map((o, i) => (
             <option key={i} value={i}>
-              {i === 0 ? 'Cantrip' : o}
+              {i === 0 ? t('sheet.cantrip') : o}
             </option>
           ))}
         </select>
         <button type="submit" className="btn btn--sm">
-          Add
+          {t('common.add')}
         </button>
       </form>
       <button type="button" className="btn btn--ghost btn--sm" onClick={onClose}>
-        Close
+        {t('common.close')}
       </button>
     </div>
   );
 }
 
 export function FeaturesTab({ a }: { a: CharacterActions }) {
+  const { t } = useI18n();
   const { data, derived, canEdit } = a;
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="features">
       {derived.resources.length > 0 && (
         <section className="sheet-card">
-          <h3>Resources</h3>
+          <h3>{t('sheet.resources')}</h3>
           {derived.resources.map((r) => {
             const used = data.state.resourcesUsed[r.id] ?? 0;
             return (
@@ -306,7 +313,9 @@ export function FeaturesTab({ a }: { a: CharacterActions }) {
                 <span>
                   {r.name}
                   {r.die && <span className="muted"> ({r.die})</span>}
-                  <span className="muted resource-recharge">{r.recharge === 'short' ? 'Short Rest' : r.shortRestRegain ? 'Long Rest (1 on Short)' : 'Long Rest'}</span>
+                  <span className="muted resource-recharge">
+                    {r.recharge === 'short' ? t('sheet.shortRest') : r.shortRestRegain ? t('sheet.longRestShortRegain') : t('sheet.longRest')}
+                  </span>
                 </span>
                 <Pips
                   count={r.max}
@@ -320,7 +329,7 @@ export function FeaturesTab({ a }: { a: CharacterActions }) {
         </section>
       )}
       <section className="sheet-card">
-        <h3>Features &amp; traits</h3>
+        <h3>{t('sheet.featuresTraits')}</h3>
         <ul className="feature-list">
           {derived.features.map((f, i) => {
             const key = `${f.source}:${f.name}:${i}`;
@@ -349,6 +358,7 @@ export function FeaturesTab({ a }: { a: CharacterActions }) {
 }
 
 export function InventoryTab({ a }: { a: CharacterActions }) {
+  const { t, dnd } = useI18n();
   const { data, derived, canEdit } = a;
   const [weaponId, setWeaponId] = useState('');
   const [item, setItem] = useState({ name: '', qty: 1 });
@@ -358,27 +368,27 @@ export function InventoryTab({ a }: { a: CharacterActions }) {
   return (
     <div className="inventory">
       <section className="sheet-card">
-        <h3>Armor</h3>
+        <h3>{t('sheet.armor')}</h3>
         <div className="field-row">
-          <span>Armor</span>
+          <span>{t('sheet.armor')}</span>
           <select value={eq.armorId ?? ''} disabled={!canEdit} onChange={(e) => setEquipment({ armorId: e.target.value || null })}>
-            <option value="">None</option>
+            <option value="">{t('common.none')}</option>
             {Object.values(ARMOR)
               .filter((x) => x.category !== 'shield')
               .map((x) => (
                 <option key={x.id} value={x.id}>
-                  {x.name} ({x.category}, AC {x.baseAc}
-                  {x.dexBonus ? (x.maxDex !== undefined ? ` + DEX max ${x.maxDex}` : ' + DEX') : ''})
+                  {x.name} ({x.category}, {t('sheet.ac')} {x.baseAc}
+                  {x.dexBonus ? (x.maxDex !== undefined ? ` + ${dnd.abilityShort('dex')} max ${x.maxDex}` : ` + ${dnd.abilityShort('dex')}`) : ''})
                 </option>
               ))}
           </select>
         </div>
         <label className="check">
           <input type="checkbox" checked={eq.shield} disabled={!canEdit} onChange={(e) => setEquipment({ shield: e.target.checked })} />
-          Shield (+2 AC)
+          {t('sheet.shieldBonus')}
         </label>
         <p className="hint">
-          AC {derived.ac}: <RichText text={derived.acSource} inline />
+          {t('sheet.ac')} {derived.ac}: <RichText text={derived.acSource} inline />
         </p>
         {derived.warnings.map((w) => (
           <p key={w} className="form-error">
@@ -388,7 +398,7 @@ export function InventoryTab({ a }: { a: CharacterActions }) {
       </section>
 
       <section className="sheet-card">
-        <h3>Weapons</h3>
+        <h3>{t('sheet.weapons')}</h3>
         <ul className="item-list">
           {eq.weapons.map((w, i) => (
             <li key={i}>
@@ -399,7 +409,7 @@ export function InventoryTab({ a }: { a: CharacterActions }) {
                 {WEAPONS[w.weaponId]?.damage} {WEAPONS[w.weaponId]?.damageType}
               </span>
               {canEdit && (
-                <button type="button" className="btn btn--ghost btn--sm" onClick={() => setEquipment({ weapons: eq.weapons.filter((_, j) => j !== i) })} aria-label="Remove">
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => setEquipment({ weapons: eq.weapons.filter((_, j) => j !== i) })} aria-label={t('common.remove')}>
                   ✕
                 </button>
               )}
@@ -415,8 +425,8 @@ export function InventoryTab({ a }: { a: CharacterActions }) {
               setWeaponId('');
             }}
           >
-            <select value={weaponId} onChange={(e) => setWeaponId(e.target.value)} aria-label="Weapon">
-              <option value="">Add a weapon…</option>
+            <select value={weaponId} onChange={(e) => setWeaponId(e.target.value)} aria-label={t('sheet.weapons')}>
+              <option value="">{t('sheet.addWeaponPlaceholder')}</option>
               {Object.values(WEAPONS).map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.name} ({w.category})
@@ -424,14 +434,14 @@ export function InventoryTab({ a }: { a: CharacterActions }) {
               ))}
             </select>
             <button type="submit" className="btn btn--sm" disabled={!weaponId}>
-              Add
+              {t('common.add')}
             </button>
           </form>
         )}
       </section>
 
       <section className="sheet-card">
-        <h3>Items</h3>
+        <h3>{t('sheet.items')}</h3>
         <ul className="item-list">
           {eq.items.map((it, i) => (
             <li key={i}>
@@ -445,7 +455,7 @@ export function InventoryTab({ a }: { a: CharacterActions }) {
                     type="button"
                     className="btn btn--ghost btn--sm"
                     onClick={() => setEquipment({ items: eq.items.map((x, j) => (j === i ? { ...x, qty: Math.max(0, x.qty - 1) } : x)) })}
-                    aria-label="Use one"
+                    aria-label="−1"
                   >
                     −
                   </button>
@@ -453,11 +463,11 @@ export function InventoryTab({ a }: { a: CharacterActions }) {
                     type="button"
                     className="btn btn--ghost btn--sm"
                     onClick={() => setEquipment({ items: eq.items.map((x, j) => (j === i ? { ...x, qty: x.qty + 1 } : x)) })}
-                    aria-label="Add one"
+                    aria-label="+1"
                   >
                     +
                   </button>
-                  <button type="button" className="btn btn--ghost btn--sm" onClick={() => setEquipment({ items: eq.items.filter((_, j) => j !== i) })} aria-label="Remove">
+                  <button type="button" className="btn btn--ghost btn--sm" onClick={() => setEquipment({ items: eq.items.filter((_, j) => j !== i) })} aria-label={t('common.remove')}>
                     ✕
                   </button>
                 </span>
@@ -475,17 +485,17 @@ export function InventoryTab({ a }: { a: CharacterActions }) {
               setItem({ name: '', qty: 1 });
             }}
           >
-            <input value={item.name} onChange={(e) => setItem({ ...item, name: e.target.value })} placeholder="Item (e.g. Rope, 50 ft)" maxLength={80} />
-            <input type="number" min={1} value={item.qty} onChange={(e) => setItem({ ...item, qty: Number(e.target.value) })} aria-label="Quantity" className="qty" />
+            <input value={item.name} onChange={(e) => setItem({ ...item, name: e.target.value })} placeholder={t('sheet.itemPlaceholder')} maxLength={80} />
+            <input type="number" min={1} value={item.qty} onChange={(e) => setItem({ ...item, qty: Number(e.target.value) })} aria-label={t('sheet.amount')} className="qty" />
             <button type="submit" className="btn btn--sm" disabled={!item.name.trim()}>
-              Add
+              {t('common.add')}
             </button>
           </form>
         )}
       </section>
 
       <section className="sheet-card">
-        <h3>Coins</h3>
+        <h3>{t('sheet.coins')}</h3>
         <div className="coins">
           {(['pp', 'gp', 'ep', 'sp', 'cp'] as const).map((k) => (
             <label key={k} className="coin">
@@ -515,6 +525,7 @@ function ItemName({ name }: { name: string }) {
 }
 
 export function NotesTab({ a }: { a: CharacterActions }) {
+  const { t } = useI18n();
   const { data, derived, canEdit } = a;
   const [notes, setNotes] = useState(data.notes);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -537,31 +548,31 @@ export function NotesTab({ a }: { a: CharacterActions }) {
   return (
     <div className="notes">
       <section className="sheet-card">
-        <h3>Proficiencies</h3>
+        <h3>{t('sheet.proficiencies')}</h3>
         <dl className="prof-list">
-          <dt>Armor</dt>
-          <dd>{p.armor.join(', ') || 'None'}</dd>
-          <dt>Weapons</dt>
-          <dd>{p.weapons.length ? <RichText text={p.weapons.join(', ')} inline /> : 'None'}</dd>
-          <dt>Tools</dt>
-          <dd>{p.tools.join(', ') || 'None'}</dd>
-          <dt>Languages</dt>
+          <dt>{t('sheet.armor')}</dt>
+          <dd>{p.armor.join(', ') || t('common.none')}</dd>
+          <dt>{t('sheet.weapons')}</dt>
+          <dd>{p.weapons.length ? <RichText text={p.weapons.join(', ')} inline /> : t('common.none')}</dd>
+          <dt>{t('sheet.tools')}</dt>
+          <dd>{p.tools.join(', ') || t('common.none')}</dd>
+          <dt>{t('sheet.languages')}</dt>
           <dd>{p.languages.join(', ')}</dd>
           {derived.darkvision > 0 && (
             <>
-              <dt>Senses</dt>
-              <dd>Darkvision {derived.darkvision} ft</dd>
+              <dt>{t('sheet.senses')}</dt>
+              <dd>{t('sheet.darkvisionVal', { ft: derived.darkvision })}</dd>
             </>
           )}
         </dl>
       </section>
       <section className="sheet-card">
-        <h3>Notes</h3>
+        <h3>{t('sheet.tab.notes')}</h3>
         <textarea
           value={notes}
           onChange={(e) => onChange(e.target.value)}
           disabled={!canEdit}
-          placeholder={canEdit ? 'Backstory, allies, quests… Only you and the GM can see these.' : 'Private'}
+          placeholder={canEdit ? t('sheet.notesPlaceholder') : t('sheet.private')}
           rows={10}
         />
       </section>

@@ -19,11 +19,11 @@ import {
   type Skill,
 } from '@dnd/rules';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { useI18n, type MessageKey } from '../../lib/i18n';
 import { useKnowledge } from '../../lib/knowledge';
 import { characterSubtitle } from '../character/CharacterSheet';
 import { signed, useCharacter, type CharacterActions } from '../character/useCharacter';
 import { StatsEditor } from '../combat/InitiativeTracker';
-import { STATUS_LABEL } from '../combat/InitiativeStrip';
 import { monsterIdForName } from '../combat/monsterForToken';
 import { ActionEntry, useMonsterRolls } from '../combat/StatBlock';
 import { useMonsters } from '../combat/useMonsters';
@@ -35,7 +35,11 @@ import './tokenActions.css';
 type Send = (msg: ClientMessage) => void;
 type Pane = 'actions' | 'checks' | 'conditions';
 
-const PANE_LABELS: Record<Pane, string> = { actions: 'Actions', checks: 'Checks', conditions: 'Conditions' };
+const PANE_KEYS: Record<Pane, MessageKey> = {
+  actions: 'token.pane.actions',
+  checks: 'token.pane.checks',
+  conditions: 'token.pane.conditions',
+};
 /** The pane last picked, so clicking from token to token keeps you where you were. */
 let lastPane: Pane = 'actions';
 
@@ -65,6 +69,7 @@ export function combatantFor(combat: CombatView | null, token: Token): Combatant
  * Players see a read-only card for creatures they don't control.
  */
 export function TokenActions({ token, combat, characters, members, isGm, userId, send, onClose, onOpenSheet }: TokenActionsProps) {
+  const { locale, t, dnd } = useI18n();
   const { compendium } = useKnowledge();
   /** GM: showing the token's settings (name, colour, size, owner, vision) instead of its actions. */
   const [editing, setEditing] = useState(false);
@@ -120,14 +125,14 @@ export function TokenActions({ token, combat, characters, members, isGm, userId,
 
   const active = Boolean(combatant && combat?.activeId === combatant.id);
   const mine = userId !== undefined && (combatant?.ownerUserId === userId || token.ownerUserId === userId);
-  const subtitle = character ? characterSubtitle(character) : monster ? `CR ${formatCr(monster.cr)} · ${monster.size} ${monster.type}` : null;
+  const subtitle = character ? characterSubtitle(character, locale) : monster ? `CR ${formatCr(monster.cr)} · ${monster.size} ${monster.type}` : null;
   /** GM: what players call this creature, when its name is a secret. */
   const publicName = tokenPublicName(token);
   const secretName = isGm && publicName !== token.name;
   const party = Boolean(token.characterId || token.ownerUserId);
 
   return (
-    <div ref={rootRef} className="token-actions" style={{ '--token-color': token.color } as CSSProperties} role="dialog" aria-label={`${token.name}: quick actions`}>
+    <div ref={rootRef} className="token-actions" style={{ '--token-color': token.color } as CSSProperties} role="dialog" aria-label={token.name}>
       <header className="token-actions__head">
         <span className="token-actions__dot" aria-hidden="true" />
         <div className="token-actions__title">
@@ -135,10 +140,10 @@ export function TokenActions({ token, combat, characters, members, isGm, userId,
             <MaybeLink entry={monsterId ? { kind: 'monster', id: monsterId } : null}>{token.name}</MaybeLink>
           </strong>
           {subtitle && <span className="token-actions__sub">{subtitle}</span>}
-          {secretName && <span className="token-actions__sub token-actions__secret">Players see: {publicName}</span>}
+          {secretName && <span className="token-actions__sub token-actions__secret">{t('token.playersSeeSub', { name: publicName })}</span>}
         </div>
-        {token.hidden && <span className="badge badge--hidden">Hidden</span>}
-        <button type="button" className="token-actions__close" onClick={onClose} aria-label="Close">
+        {token.hidden && <span className="badge badge--hidden">{t('common.hidden')}</span>}
+        <button type="button" className="token-actions__close" onClick={onClose} aria-label={t('common.close')}>
           ✕
         </button>
       </header>
@@ -150,151 +155,154 @@ export function TokenActions({ token, combat, characters, members, isGm, userId,
           </div>
           <footer className="token-actions__foot">
             <button type="button" className="btn btn--sm" onClick={() => setEditing(false)}>
-              ← Back to actions
+              {t('token.backToActions')}
             </button>
           </footer>
         </>
       ) : (
         <>
-
-      <div className="token-actions__vitals">
-        {ac != null && (
-          <span className="token-actions__stat" title="Armor Class">
-            <span className="stat-label">AC</span>
-            <strong>{ac}</strong>
-          </span>
-        )}
-        {hp ? (
-          <span className={`token-actions__hp token-actions__hp--${status ?? 'healthy'}`}>
-            <span className="stat-label">HP</span>
-            <strong>
-              {hp.value}
-              <span className="muted">/{hp.max}</span>
-              {hp.temp > 0 && <span className="token-actions__temp"> +{hp.temp}</span>}
-            </strong>
-            <span className="token-actions__bar" aria-hidden="true">
-              <span style={{ width: `${Math.max(0, Math.min(100, (hp.value / Math.max(1, hp.max)) * 100))}%` }} />
-            </span>
-          </span>
-        ) : (
-          status && <span className={`combatant__status combatant__status--${status}`}>{STATUS_LABEL[status]}</span>
-        )}
-        {derived && (
-          <span className="token-actions__stat" title="Speed">
-            <span className="stat-label">Speed</span>
-            <strong>{derived.speed}</strong>
-          </span>
-        )}
-        {combatant && (
-          <span className="token-actions__stat" title="Initiative">
-            <span className="stat-label">Init</span>
-            {combatant.initiative !== null ? (
-              <strong>{combatant.initiative}</strong>
-            ) : canControl ? (
-              <button type="button" className="roll-btn roll-btn--inline" onClick={() => send({ type: 'combat:initiative', combatantId: combatant.id })}>
-                Roll
-              </button>
-            ) : (
-              <strong>–</strong>
+          <div className="token-actions__vitals">
+            {ac != null && (
+              <span className="token-actions__stat" title={t('sheet.ac')}>
+                <span className="stat-label">{t('sheet.ac')}</span>
+                <strong>{ac}</strong>
+              </span>
             )}
-          </span>
-        )}
-      </div>
+            {hp ? (
+              <span className={`token-actions__hp token-actions__hp--${status ?? 'healthy'}`}>
+                <span className="stat-label">{t('sheet.hp')}</span>
+                <strong>
+                  {hp.value}
+                  <span className="muted">/{hp.max}</span>
+                  {hp.temp > 0 && <span className="token-actions__temp"> +{hp.temp}</span>}
+                </strong>
+                <span className="token-actions__bar" aria-hidden="true">
+                  <span style={{ width: `${Math.max(0, Math.min(100, (hp.value / Math.max(1, hp.max)) * 100))}%` }} />
+                </span>
+              </span>
+            ) : (
+              status && <span className={`combatant__status combatant__status--${status}`}>{dnd.healthStatus(status)}</span>
+            )}
+            {derived && (
+              <span className="token-actions__stat" title={t('sheet.speed')}>
+                <span className="stat-label">{t('sheet.speed')}</span>
+                <strong>{derived.speed}</strong>
+              </span>
+            )}
+            {combatant && (
+              <span className="token-actions__stat" title={t('combat.initiative')}>
+                <span className="stat-label">{t('sheet.init')}</span>
+                {combatant.initiative !== null ? (
+                  <strong>{combatant.initiative}</strong>
+                ) : canControl ? (
+                  <button type="button" className="roll-btn roll-btn--inline" onClick={() => send({ type: 'combat:initiative', combatantId: combatant.id })}>
+                    {t('dice.roll')}
+                  </button>
+                ) : (
+                  <strong>–</strong>
+                )}
+              </span>
+            )}
+          </div>
 
-      {active && (
-        <div className="token-actions__turn">
-          <span>{mine && !isGm ? 'Your turn' : 'Their turn'}</span>
-          {(isGm || mine) && (
-            <button type="button" className="btn btn--sm btn--primary" onClick={() => send({ type: 'combat:turn', dir: 'next' })}>
-              {isGm ? 'Next turn' : 'End turn'}
-            </button>
-          )}
-        </div>
-      )}
-
-      {canControl && hp && <HpForm onApply={changeHp} />}
-      {isGm && combatant && combatant.kind !== 'character' && combatant.hpMax == null && (
-        <div className="token-actions__stats">
-          <p className="hint">Give it hit points to track damage:</p>
-          <StatsEditor combatant={combatant} send={send} />
-        </div>
-      )}
-
-      {conditions && conditions.length > 0 && (
-        <div className="token-actions__conditions" aria-label="Conditions">
-          {conditions.map((id) => (
-            <span key={id} className="chip chip--on token-actions__condition">
-              <EntityLink entry={{ kind: 'condition', id }} hoverOnly>
-                {CONDITIONS[id as ConditionId]?.name ?? id}
-              </EntityLink>
-              {canControl && (
-                <button type="button" onClick={() => toggleCondition(id as ConditionId, false)} aria-label={`Remove ${CONDITIONS[id as ConditionId]?.name ?? id}`}>
-                  ✕
+          {active && (
+            <div className="token-actions__turn">
+              <span>{mine && !isGm ? t('token.yourTurn') : t('token.theirTurn')}</span>
+              {(isGm || mine) && (
+                <button type="button" className="btn btn--sm btn--primary" onClick={() => send({ type: 'combat:turn', dir: 'next' })}>
+                  {isGm ? t('token.nextTurn') : t('token.endTurn')}
                 </button>
               )}
-            </span>
-          ))}
-        </div>
-      )}
+            </div>
+          )}
 
-      {panes.length > 1 && (
-        <div className="segmented segmented--full token-actions__panes" role="tablist" aria-label="Quick actions">
-          {panes.map((p) => (
-            <button key={p} type="button" role="tab" aria-selected={pane === p} className={pane === p ? 'is-active' : ''} onClick={() => pick(p)}>
-              {PANE_LABELS[p]}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="token-actions__body">
-        {pane === 'conditions' && conditions && <ConditionPicker active={conditions} onToggle={toggleCondition} />}
-        {(pane === 'actions' || pane === 'checks') && character && <CharacterQuick record={character} canEdit={canControl} send={send} pane={pane} />}
-        {(pane === 'actions' || pane === 'checks') && !character && monster && (
-          <MonsterQuick monster={monster} name={token.name} publicName={publicName} send={send} pane={pane} />
-        )}
-        {isGm && monsterId && !monsters && <p className="hint">Loading stat block…</p>}
-      </div>
+          {canControl && hp && <HpForm onApply={changeHp} />}
+          {isGm && combatant && combatant.kind !== 'character' && combatant.hpMax == null && (
+            <div className="token-actions__stats">
+              <p className="hint">{t('token.giveHpHint')}</p>
+              <StatsEditor combatant={combatant} send={send} />
+            </div>
+          )}
 
-      <footer className="token-actions__foot">
-        {character && onOpenSheet && (
-          <button type="button" className="btn btn--sm" onClick={() => onOpenSheet(character.id)}>
-            Sheet
-          </button>
-        )}
-        {monsterId && (
-          <EntityLink entry={{ kind: 'monster', id: monsterId }} className="btn btn--sm token-actions__statblock">
-            Stat block
-          </EntityLink>
-        )}
-        {isGm && <CombatButton combat={combat} combatant={combatant} token={token} send={send} />}
-        {isGm && (
-          <button type="button" className={`toggle toggle--sm${token.hidden ? ' toggle--on' : ''}`} aria-pressed={token.hidden} onClick={() => send({ type: 'token:update', tokenId: token.id, hidden: !token.hidden })}>
-            {token.hidden ? 'Hidden' : 'Hide'}
-          </button>
-        )}
-        {isGm && !party && (
-          <button
-            type="button"
-            className="btn btn--sm btn--ghost"
-            onClick={() => send({ type: 'token:update', tokenId: token.id, nameKnown: secretName })}
-            title={secretName ? `Players will see "${token.name}"` : `Players will see "${tokenPublicName({ ...token, nameKnown: false })}" instead of the name`}
-          >
-            {secretName ? 'Reveal name' : 'Hide name'}
-          </button>
-        )}
-        {isGm && (
-          <button type="button" className="btn btn--sm btn--ghost" onClick={() => setEditing(true)} title="Name, colour, size, owner, light and vision">
-            Edit token
-          </button>
-        )}
-        {canControl && !isGm && (
-          <details className="token-actions__more">
-            <summary>Light</summary>
-            <LightPicker token={token} send={send} />
-          </details>
-        )}
-      </footer>
-      {!canControl && !combatant && !character && <p className="hint">You don't control this creature.</p>}
+          {conditions && conditions.length > 0 && (
+            <div className="token-actions__conditions" aria-label={t('sheet.conditions')}>
+              {conditions.map((id) => (
+                <span key={id} className="chip chip--on token-actions__condition">
+                  <EntityLink entry={{ kind: 'condition', id }} hoverOnly>
+                    {dnd.condition(id)}
+                  </EntityLink>
+                  {canControl && (
+                    <button type="button" onClick={() => toggleCondition(id as ConditionId, false)} aria-label={`${t('common.remove')} ${dnd.condition(id)}`}>
+                      ✕
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {panes.length > 1 && (
+            <div className="segmented segmented--full token-actions__panes" role="tablist" aria-label={t('token.pane.actions')}>
+              {panes.map((p) => (
+                <button key={p} type="button" role="tab" aria-selected={pane === p} className={pane === p ? 'is-active' : ''} onClick={() => pick(p)}>
+                  {t(PANE_KEYS[p])}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="token-actions__body">
+            {pane === 'conditions' && conditions && <ConditionPicker active={conditions} onToggle={toggleCondition} />}
+            {(pane === 'actions' || pane === 'checks') && character && <CharacterQuick record={character} canEdit={canControl} send={send} pane={pane} />}
+            {(pane === 'actions' || pane === 'checks') && !character && monster && (
+              <MonsterQuick monster={monster} name={token.name} publicName={publicName} send={send} pane={pane} />
+            )}
+            {isGm && monsterId && !monsters && <p className="hint">{t('token.loadingStatBlock')}</p>}
+          </div>
+
+          <footer className="token-actions__foot">
+            {character && onOpenSheet && (
+              <button type="button" className="btn btn--sm" onClick={() => onOpenSheet(character.id)}>
+                {t('nav.sheet')}
+              </button>
+            )}
+            {monsterId && (
+              <EntityLink entry={{ kind: 'monster', id: monsterId }} className="btn btn--sm token-actions__statblock">
+                {t('token.statBlock')}
+              </EntityLink>
+            )}
+            {isGm && <CombatButton combat={combat} combatant={combatant} token={token} send={send} />}
+            {isGm && (
+              <button
+                type="button"
+                className={`toggle toggle--sm${token.hidden ? ' toggle--on' : ''}`}
+                aria-pressed={token.hidden}
+                onClick={() => send({ type: 'token:update', tokenId: token.id, hidden: !token.hidden })}
+              >
+                {token.hidden ? t('common.hidden') : t('token.hide')}
+              </button>
+            )}
+            {isGm && !party && (
+              <button
+                type="button"
+                className="btn btn--sm btn--ghost"
+                onClick={() => send({ type: 'token:update', tokenId: token.id, nameKnown: secretName })}
+              >
+                {secretName ? t('token.revealName') : t('token.hideName')}
+              </button>
+            )}
+            {isGm && (
+              <button type="button" className="btn btn--sm btn--ghost" onClick={() => setEditing(true)}>
+                {t('token.editToken')}
+              </button>
+            )}
+            {canControl && !isGm && (
+              <details className="token-actions__more">
+                <summary>{t('scenes.light')}</summary>
+                <LightPicker token={token} send={send} />
+              </details>
+            )}
+          </footer>
+          {!canControl && !combatant && !character && <p className="hint">{t('token.noControl')}</p>}
         </>
       )}
     </div>
@@ -303,28 +311,30 @@ export function TokenActions({ token, combat, characters, members, isGm, userId,
 
 /** GM: puts the token into the fight, takes it out, or starts one. */
 function CombatButton({ combat, combatant, token, send }: { combat: CombatView | null; combatant?: CombatantView; token: Token; send: Send }) {
+  const { t } = useI18n();
   if (!combat) {
     return (
-      <button type="button" className="btn btn--sm" onClick={() => send({ type: 'combat:start', fromScene: true })} title="Start combat with every token on this map">
-        Start combat
+      <button type="button" className="btn btn--sm" onClick={() => send({ type: 'combat:start', fromScene: true })}>
+        {t('token.startCombat')}
       </button>
     );
   }
   if (!combatant) {
     return (
       <button type="button" className="btn btn--sm" onClick={() => send({ type: 'combat:add', source: { kind: 'token', tokenId: token.id } })}>
-        Add to combat
+        {t('token.addToCombat')}
       </button>
     );
   }
   return (
     <button type="button" className="btn btn--sm btn--ghost" onClick={() => send({ type: 'combat:remove', combatantId: combatant.id })}>
-      Leave combat
+      {t('token.leaveCombat')}
     </button>
   );
 }
 
 function HpForm({ onApply }: { onApply: (op: 'damage' | 'heal' | 'temp', amount: number) => void }) {
+  const { t } = useI18n();
   const [amount, setAmount] = useState('');
   const apply = (op: 'damage' | 'heal' | 'temp') => {
     const n = Math.min(9999, Math.abs(Math.round(Number(amount))));
@@ -338,29 +348,30 @@ function HpForm({ onApply }: { onApply: (op: 'damage' | 'heal' | 'temp', amount:
   };
   return (
     <form className="token-actions__hp-form" onSubmit={submit}>
-      <input type="number" inputMode="numeric" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="HP" aria-label="Hit point amount" />
+      <input type="number" inputMode="numeric" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={t('sheet.hp')} aria-label={t('sheet.amount')} />
       <button type="submit" className="btn btn--sm btn--danger" disabled={!amount}>
-        Damage
+        {t('sheet.damage')}
       </button>
       <button type="button" className="btn btn--sm" disabled={!amount} onClick={() => apply('heal')}>
-        Heal
+        {t('sheet.heal')}
       </button>
       <button type="button" className="btn btn--sm btn--ghost" disabled={!amount} onClick={() => apply('temp')}>
-        Temp
+        {t('sheet.temp')}
       </button>
     </form>
   );
 }
 
 function ConditionPicker({ active, onToggle }: { active: string[]; onToggle: (id: ConditionId, on: boolean) => void }) {
+  const { t, dnd } = useI18n();
   return (
-    <div className="chips token-actions__chips" role="group" aria-label="Conditions">
+    <div className="chips token-actions__chips" role="group" aria-label={t('sheet.conditions')}>
       {CONDITION_IDS.map((id) => {
         const on = active.includes(id);
         return (
           <button key={id} type="button" className={`chip${on ? ' chip--on' : ''}`} aria-pressed={on} title={CONDITIONS[id].summary} onClick={() => onToggle(id, !on)}>
             <EntityLink entry={{ kind: 'condition', id }} hoverOnly>
-              {CONDITIONS[id].name}
+              {dnd.condition(id)}
             </EntityLink>
           </button>
         );
@@ -371,12 +382,13 @@ function ConditionPicker({ active, onToggle }: { active: string[]; onToggle: (id
 
 /** Advantage for the next d20 roll and who sees the result. */
 function RollMode({ mode, setMode, hidden, toggleHidden, hiddenLabel }: { mode: D20Mode; setMode: (m: D20Mode) => void; hidden: boolean; toggleHidden: () => void; hiddenLabel: string }) {
+  const { t } = useI18n();
   return (
     <div className="token-actions__mode">
-      <div className="segmented" role="radiogroup" aria-label="Next d20 roll">
+      <div className="segmented" role="radiogroup" aria-label={t('dice.advantage')}>
         {(['disadvantage', 'normal', 'advantage'] as const).map((x) => (
           <button key={x} type="button" role="radio" aria-checked={mode === x} className={mode === x ? 'is-active' : ''} onClick={() => setMode(x)}>
-            {x === 'normal' ? 'Normal' : x === 'advantage' ? 'Adv.' : 'Dis.'}
+            {x === 'normal' ? t('dice.normFull') : x === 'advantage' ? t('dice.adv') : t('dice.dis')}
           </button>
         ))}
       </div>
@@ -388,20 +400,26 @@ function RollMode({ mode, setMode, hidden, toggleHidden, hiddenLabel }: { mode: 
 }
 
 /** A grid of ability checks and saving throws, then skills. */
-function ChecksGrid({ check, save, saveProficient, skills }: {
+function ChecksGrid({
+  check,
+  save,
+  saveProficient,
+  skills,
+}: {
   check: (a: (typeof ABILITIES)[number]) => { bonus: number; roll: () => void };
   save: (a: (typeof ABILITIES)[number]) => { bonus: number; roll: () => void };
   saveProficient: (a: (typeof ABILITIES)[number]) => boolean;
   skills: { id: Skill; bonus: number; roll: () => void }[];
 }) {
+  const { t, dnd } = useI18n();
   return (
     <>
       <table className="token-actions__abilities">
         <thead>
           <tr>
             <th />
-            <th>Check</th>
-            <th>Save</th>
+            <th>{t('token.checkCol')}</th>
+            <th>{t('token.saveCol')}</th>
           </tr>
         </thead>
         <tbody>
@@ -410,16 +428,16 @@ function ChecksGrid({ check, save, saveProficient, skills }: {
             const s = save(a);
             return (
               <tr key={a}>
-                <th scope="row" title={ABILITY_NAMES[a]}>
-                  {a.toUpperCase()}
+                <th scope="row" title={dnd.ability(a)}>
+                  {dnd.abilityShort(a)}
                 </th>
                 <td>
-                  <button type="button" className="roll-btn" onClick={c.roll} aria-label={`${ABILITY_NAMES[a]} check`}>
+                  <button type="button" className="roll-btn" onClick={c.roll} aria-label={`${dnd.ability(a)} ${t('token.checkCol')}`}>
                     {signed(c.bonus)}
                   </button>
                 </td>
                 <td>
-                  <button type="button" className={`roll-btn${saveProficient(a) ? ' roll-btn--proficient' : ''}`} onClick={s.roll} aria-label={`${ABILITY_NAMES[a]} save`}>
+                  <button type="button" className={`roll-btn${saveProficient(a) ? ' roll-btn--proficient' : ''}`} onClick={s.roll} aria-label={`${dnd.ability(a)} ${t('token.saveCol')}`}>
                     {signed(s.bonus)}
                   </button>
                 </td>
@@ -433,7 +451,7 @@ function ChecksGrid({ check, save, saveProficient, skills }: {
           {skills.map((s) => (
             <button key={s.id} type="button" className="roll-btn roll-btn--inline" onClick={s.roll}>
               <MaybeLink entry={{ kind: 'skill', id: s.id }} hoverOnly>
-                {SKILLS[s.id].name}
+                {dnd.skill(s.id)}
               </MaybeLink>{' '}
               {signed(s.bonus)}
             </button>
@@ -446,10 +464,11 @@ function ChecksGrid({ check, save, saveProficient, skills }: {
 
 /** A character's attacks, spell attack and checks, rolled exactly as from the sheet. */
 function CharacterQuick({ record, canEdit, send, pane }: { record: CharacterRecord; canEdit: boolean; send: Send; pane: 'actions' | 'checks' }) {
+  const { t } = useI18n();
   const a = useCharacter(record, canEdit, send);
   return (
     <>
-      <RollMode mode={a.mode} setMode={a.setMode} hidden={a.visibility === 'gm'} toggleHidden={() => a.setVisibility(a.visibility === 'gm' ? 'public' : 'gm')} hiddenLabel="To GM only" />
+      <RollMode mode={a.mode} setMode={a.setMode} hidden={a.visibility === 'gm'} toggleHidden={() => a.setVisibility(a.visibility === 'gm' ? 'public' : 'gm')} hiddenLabel={t('dice.toGmOnly')} />
       {a.notice && <p className="hint token-actions__notice">{a.notice}</p>}
       {pane === 'actions' ? <CharacterActionsList a={a} /> : <CharacterChecks a={a} />}
     </>
@@ -457,13 +476,14 @@ function CharacterQuick({ record, canEdit, send, pane }: { record: CharacterReco
 }
 
 function CharacterActionsList({ a }: { a: CharacterActions }) {
+  const { t } = useI18n();
   const { derived, data } = a;
   const sc = derived.spellcasting;
   return (
     <>
       {data.state.hp === 0 && (
-        <button type="button" className="btn btn--sm btn--danger" onClick={() => a.roll('Death saving throw', '1d20')}>
-          Roll death save ({data.state.deathSaves.successes}✓ {data.state.deathSaves.failures}✗)
+        <button type="button" className="btn btn--sm btn--danger" onClick={() => a.roll(t('sheet.deathSaves'), '1d20')}>
+          {t('sheet.rollDeathSave')} ({data.state.deathSaves.successes}✓ {data.state.deathSaves.failures}✗)
         </button>
       )}
       <ul className="token-actions__list">
@@ -474,14 +494,14 @@ function CharacterActionsList({ a }: { a: CharacterActions }) {
               <span className="muted"> {atk.range}</span>
             </span>
             <span className="token-actions__rolls">
-              <button type="button" className="roll-btn" onClick={() => a.rollD20('attack', `${atk.name} attack`, atk.attackBonus, atk.ability)} title="Attack roll">
+              <button type="button" className="roll-btn" onClick={() => a.rollD20('attack', `${atk.name} attack`, atk.attackBonus, atk.ability)}>
                 {signed(atk.attackBonus)}
               </button>
-              <button type="button" className="roll-btn roll-btn--damage" onClick={() => a.rollDamage(`${atk.name} damage`, atk.damage)} title={`${atk.damageType} damage`}>
+              <button type="button" className="roll-btn roll-btn--damage" onClick={() => a.rollDamage(`${atk.name} damage`, atk.damage)}>
                 {atk.damage}
               </button>
-              <button type="button" className="roll-btn roll-btn--crit" onClick={() => a.rollDamage(`${atk.name} damage`, atk.damage, true)} title="Critical hit damage">
-                Crit
+              <button type="button" className="roll-btn roll-btn--crit" onClick={() => a.rollDamage(`${atk.name} damage`, atk.damage, true)}>
+                {t('sheet.crit')}
               </button>
             </span>
           </li>
@@ -489,17 +509,17 @@ function CharacterActionsList({ a }: { a: CharacterActions }) {
         {sc && (
           <li className="token-actions__row">
             <span className="token-actions__name">
-              Spells <span className="muted">save DC {sc.saveDc}</span>
+              {t('sheet.spells')} <span className="muted">{t('sheet.saveDc', { dc: sc.saveDc })}</span>
             </span>
             <span className="token-actions__rolls">
-              <button type="button" className="roll-btn" onClick={() => a.rollD20('attack', 'Spell attack', sc.attackBonus, sc.ability)} title="Spell attack roll">
+              <button type="button" className="roll-btn" onClick={() => a.rollD20('attack', 'Spell attack', sc.attackBonus, sc.ability)}>
                 {signed(sc.attackBonus)}
               </button>
             </span>
           </li>
         )}
       </ul>
-      {derived.attacks.length === 0 && !sc && <p className="hint">No attacks on the sheet.</p>}
+      {derived.attacks.length === 0 && !sc && <p className="hint">{t('token.noAttacks')}</p>}
     </>
   );
 }
@@ -520,24 +540,25 @@ function CharacterChecks({ a }: { a: CharacterActions }) {
   );
 }
 
-const MONSTER_SECTIONS = [
-  { key: 'actions', title: 'Actions' },
-  { key: 'bonusActions', title: 'Bonus Actions' },
-  { key: 'reactions', title: 'Reactions' },
-  { key: 'legendaryActions', title: 'Legendary Actions' },
-] as const;
+const MONSTER_SECTIONS: readonly { key: 'actions' | 'bonusActions' | 'reactions' | 'legendaryActions'; titleKey: MessageKey }[] = [
+  { key: 'actions', titleKey: 'token.pane.actions' },
+  { key: 'bonusActions', titleKey: 'token.bonusActions' },
+  { key: 'reactions', titleKey: 'token.reactions' },
+  { key: 'legendaryActions', titleKey: 'token.legendaryActions' },
+];
 
 /** A monster's actions and checks from its stat block (GM). */
 function MonsterQuick({ monster: m, name, publicName, send, pane }: { monster: MonsterDef; name: string; publicName: string; send: Send; pane: 'actions' | 'checks' }) {
+  const { t } = useI18n();
   const r = useMonsterRolls(name, send, publicName);
   return (
     <>
-      <RollMode mode={r.mode} setMode={r.setMode} hidden={r.visibility === 'gm'} toggleHidden={() => r.setVisibility(r.visibility === 'gm' ? 'public' : 'gm')} hiddenLabel="Hidden rolls" />
+      <RollMode mode={r.mode} setMode={r.setMode} hidden={r.visibility === 'gm'} toggleHidden={() => r.setVisibility(r.visibility === 'gm' ? 'public' : 'gm')} hiddenLabel={t('token.hiddenRolls')} />
       {pane === 'actions' ? (
-        MONSTER_SECTIONS.map(({ key, title }) =>
+        MONSTER_SECTIONS.map(({ key, titleKey }) =>
           m[key].length ? (
             <section key={key} className="token-actions__section">
-              {key !== 'actions' && <h4>{title}</h4>}
+              {key !== 'actions' && <h4>{t(titleKey)}</h4>}
               {m[key].map((action) => (
                 <ActionEntry key={action.name} action={action} monsterId={m.id} compact onD20={r.rollD20} onDamage={r.rollDamage} />
               ))}

@@ -1,9 +1,10 @@
-import { ENTRY_KINDS, KIND_LABELS, SRD_ATTRIBUTION, refKey, type EntryKind, type IndexEntry } from '@dnd/rules';
+import { ENTRY_KINDS, SRD_ATTRIBUTION, refKey, type EntryKind, type IndexEntry } from '@dnd/rules';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useI18n } from '../../lib/i18n';
 import { useKnowledge } from '../../lib/knowledge';
 import { EntryCard } from './EntryCard';
 import type { EntryHistoryApi } from './history';
-import { KindBadge, KIND_SHORT } from './KindBadge';
+import { KindBadge } from './KindBadge';
 import './compendium.css';
 
 /** Rows rendered at once; refine the search (or a kind) to see the rest. */
@@ -15,6 +16,7 @@ const DEBOUNCE_MS = 120;
  * and the selected entry, with back/forward history, on the right. On phones one side at a time.
  */
 export function CompendiumView({ history }: { history: EntryHistoryApi }) {
+  const { t, dnd } = useI18n();
   const { compendium, loading } = useKnowledge();
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -25,8 +27,8 @@ export function CompendiumView({ history }: { history: EntryHistoryApi }) {
   const currentKey = current ? refKey(current) : null;
 
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(query), DEBOUNCE_MS);
-    return () => clearTimeout(t);
+    const tmr = setTimeout(() => setDebounced(query), DEBOUNCE_MS);
+    return () => clearTimeout(tmr);
   }, [query]);
 
   // A new selection (from the list, a link or a deep link) shows the entry on phones.
@@ -86,20 +88,20 @@ export function CompendiumView({ history }: { history: EntryHistoryApi }) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onSearchKey}
-          placeholder="Search spells, monsters, rules, items…"
-          aria-label="Search the compendium"
+          placeholder={t('compendium.searchPlaceholder')}
+          aria-label={t('nav.searchCompendium')}
         />
-        <div className="compendium__kinds" role="group" aria-label="Filter by kind">
+        <div className="compendium__kinds" role="group" aria-label={t('nav.compendium')}>
           <button type="button" className={`chip${kinds.size === 0 ? ' chip--on' : ''}`} onClick={() => setKinds(new Set())} aria-pressed={kinds.size === 0}>
-            All <span className="compendium__count">{matches.length}</span>
+            {t('common.all')} <span className="compendium__count">{matches.length}</span>
           </button>
           {shownKinds.map((k) => (
-            <button key={k} type="button" className={`chip${kinds.has(k) ? ' chip--on' : ''}`} onClick={() => toggleKind(k)} aria-pressed={kinds.has(k)} title={KIND_LABELS[k]}>
-              {KIND_SHORT[k]} <span className="compendium__count">{counts.get(k) ?? 0}</span>
+            <button key={k} type="button" className={`chip${kinds.has(k) ? ' chip--on' : ''}`} onClick={() => toggleKind(k)} aria-pressed={kinds.has(k)} title={dnd.entryKind(k)}>
+              {dnd.entryKindShort(k)} <span className="compendium__count">{counts.get(k) ?? 0}</span>
             </button>
           ))}
         </div>
-        {loading && <p className="hint compendium__loading">Loading spells, monsters and magic items…</p>}
+        {loading && <p className="hint compendium__loading">{t('compendium.loading')}</p>}
         <ul className="compendium__results" ref={listRef}>
           {results.slice(0, MAX_ROWS).map((e) => {
             const key = refKey(e);
@@ -115,9 +117,9 @@ export function CompendiumView({ history }: { history: EntryHistoryApi }) {
               </li>
             );
           })}
-          {results.length === 0 && <li className="hint compendium__empty">Nothing matches “{debounced}”.</li>}
+          {results.length === 0 && <li className="hint compendium__empty">{t('compendium.noMatch', { query: debounced })}</li>}
         </ul>
-        {results.length > MAX_ROWS && <p className="hint compendium__more">{results.length - MAX_ROWS} more: refine the search or pick a kind.</p>}
+        {results.length > MAX_ROWS && <p className="hint compendium__more">{t('compendium.more', { count: results.length - MAX_ROWS })}</p>}
       </aside>
 
       <section className="compendium__detail" aria-live="polite">
@@ -128,13 +130,13 @@ export function CompendiumView({ history }: { history: EntryHistoryApi }) {
             size="full"
             actions={
               <>
-                <button type="button" className="kb-icon-btn compendium__to-list" onClick={() => setShowList(true)} aria-label="Back to results" title="Results">
+                <button type="button" className="kb-icon-btn compendium__to-list" onClick={() => setShowList(true)} aria-label={t('common.back')} title={t('common.back')}>
                   ☰
                 </button>
-                <button type="button" className="kb-icon-btn" onClick={history.back} disabled={!history.canBack} aria-label="Back" title="Back">
+                <button type="button" className="kb-icon-btn" onClick={history.back} disabled={!history.canBack} aria-label={t('common.back')} title={t('common.back')}>
                   ‹
                 </button>
-                <button type="button" className="kb-icon-btn" onClick={history.forward} disabled={!history.canForward} aria-label="Forward" title="Forward">
+                <button type="button" className="kb-icon-btn" onClick={history.forward} disabled={!history.canForward} aria-label={t('common.forward')} title={t('common.forward')}>
                   ›
                 </button>
               </>
@@ -142,14 +144,12 @@ export function CompendiumView({ history }: { history: EntryHistoryApi }) {
           />
         ) : (
           <div className="compendium__intro">
-            <h3>Compendium</h3>
-            <p>Everything in the SRD 5.2 (spells, monsters, magic items, classes, species, feats, equipment and rules) and your campaign's pages, in one place.</p>
+            <h3>{t('nav.compendium')}</h3>
+            <p>{t('compendium.introDesc')}</p>
             <ul>
-              <li>Rest the pointer on any underlined name in the app to preview it; click to pin the popup.</li>
-              <li>Links inside a popup open more popups beside it. Escape closes the top one.</li>
-              <li>
-                Press <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>K</kbd> anywhere to search; Shift-click a link to open it here.
-              </li>
+              <li>{t('compendium.introTip1')}</li>
+              <li>{t('compendium.introTip2')}</li>
+              <li>{t('compendium.introTip3')}</li>
             </ul>
           </div>
         )}

@@ -1,11 +1,14 @@
 import type { CampaignSummary, ServerConfig, User } from '@dnd/protocol';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { LanguageToggle } from '../components/LanguageToggle';
 import { api, errorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { useI18n } from '../lib/i18n';
 
 function AuthForm() {
   const { setUser } = useAuth();
+  const { t } = useI18n();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [config, setConfig] = useState<ServerConfig>();
   const [form, setForm] = useState({ username: '', displayName: '', password: '', signupCode: '' });
@@ -41,33 +44,36 @@ function AuthForm() {
 
   return (
     <div className="auth">
+      <div className="auth__lang">
+        <LanguageToggle />
+      </div>
       <div className="brand brand--lg">
         <img src="/favicon.svg" alt="" width={40} height={40} />
         <h1>dnd-table</h1>
       </div>
-      <p className="auth__tagline">A shared table for your D&amp;D group.</p>
+      <p className="auth__tagline">{t('auth.tagline')}</p>
       <div className="card">
         <div className="segmented segmented--full" role="tablist">
           <button type="button" role="tab" aria-selected={mode === 'login'} className={mode === 'login' ? 'is-active' : ''} onClick={() => setMode('login')}>
-            Sign in
+            {t('auth.signIn')}
           </button>
           <button type="button" role="tab" aria-selected={mode === 'register'} className={mode === 'register' ? 'is-active' : ''} onClick={() => setMode('register')}>
-            Create account
+            {t('auth.createAccount')}
           </button>
         </div>
         <form className="stack" onSubmit={submit}>
           <label>
-            Username
+            {t('auth.username')}
             <input {...field('username')} autoComplete="username" autoCapitalize="none" required />
           </label>
           {mode === 'register' && (
             <label>
-              Display name
-              <input {...field('displayName')} placeholder="What the table calls you" required maxLength={40} />
+              {t('auth.displayName')}
+              <input {...field('displayName')} placeholder={t('auth.displayNamePlaceholder')} required maxLength={40} />
             </label>
           )}
           <label>
-            Password
+            {t('auth.password')}
             <input
               {...field('password')}
               type="password"
@@ -78,18 +84,18 @@ function AuthForm() {
           </label>
           {mode === 'register' && config?.signupCodeRequired && (
             <label>
-              Signup code
-              <input {...field('signupCode')} placeholder="Ask your GM" required />
+              {t('auth.signupCode')}
+              <input {...field('signupCode')} placeholder={t('auth.askYourGm')} required />
             </label>
           )}
           {error && <p className="form-error">{error}</p>}
           <button type="submit" className="btn btn--primary" disabled={busy}>
-            {mode === 'login' ? 'Sign in' : 'Create account'}
+            {mode === 'login' ? t('auth.signIn') : t('auth.createAccount')}
           </button>
         </form>
       </div>
       <Link className="table-link" to="/table">
-        Use this device as a table screen →
+        {t('auth.tableLink')}
       </Link>
     </div>
   );
@@ -97,6 +103,7 @@ function AuthForm() {
 
 function Campaigns({ user }: { user: User }) {
   const { logout } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const [campaigns, setCampaigns] = useState<CampaignSummary[]>();
   const [name, setName] = useState('');
@@ -135,19 +142,20 @@ function Campaigns({ user }: { user: User }) {
           <span>dnd-table</span>
         </div>
         <div className="topbar__right">
+          <LanguageToggle />
           <span className="muted">{user.displayName}</span>
           <button type="button" className="btn btn--ghost btn--sm" onClick={logout}>
-            Sign out
+            {t('home.signOut')}
           </button>
         </div>
       </header>
 
       <main className="home__main">
-        <h2>Your campaigns</h2>
+        <h2>{t('home.yourCampaigns')}</h2>
         {campaigns === undefined ? (
-          <p className="muted">Loading…</p>
+          <p className="muted">{t('common.loading')}</p>
         ) : campaigns.length === 0 ? (
-          <p className="muted">None yet. Start one, or join with the invite code from your GM.</p>
+          <p className="muted">{t('home.noCampaigns')}</p>
         ) : (
           <ul className="campaigns">
             {campaigns.map((c) => (
@@ -155,8 +163,8 @@ function Campaigns({ user }: { user: User }) {
                 <Link to={`/c/${c.id}`} className="campaign-card">
                   <span className="campaign-card__name">{c.name}</span>
                   <span className="campaign-card__meta">
-                    <span className={`badge ${c.role === 'gm' ? 'badge--gm' : ''}`}>{c.role === 'gm' ? 'GM' : 'Player'}</span>
-                    {c.memberCount} {c.memberCount === 1 ? 'member' : 'members'}
+                    <span className={`badge ${c.role === 'gm' ? 'badge--gm' : ''}`}>{c.role === 'gm' ? t('common.gm') : t('common.player')}</span>
+                    {c.memberCount === 1 ? t('home.memberOne', { count: c.memberCount }) : t('home.memberMany', { count: c.memberCount })}
                   </span>
                 </Link>
               </li>
@@ -168,16 +176,16 @@ function Campaigns({ user }: { user: User }) {
 
         <div className="home__forms">
           <form className="card stack" onSubmit={create}>
-            <h3>Start a campaign</h3>
-            <p className="muted">You'll be the GM.</p>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Campaign name" maxLength={80} required />
+            <h3>{t('home.startCampaign')}</h3>
+            <p className="muted">{t('home.youllBeGm')}</p>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('home.campaignNamePlaceholder')} maxLength={80} required />
             <button type="submit" className="btn btn--primary">
-              Create
+              {t('home.create')}
             </button>
           </form>
           <form className="card stack" onSubmit={join}>
-            <h3>Join a campaign</h3>
-            <p className="muted">Enter the invite code from your GM.</p>
+            <h3>{t('home.joinCampaign')}</h3>
+            <p className="muted">{t('home.enterInviteCode')}</p>
             <input
               value={invite}
               onChange={(e) => setInvite(e.target.value.toUpperCase())}
@@ -190,13 +198,13 @@ function Campaigns({ user }: { user: User }) {
               required
             />
             <button type="submit" className="btn">
-              Join
+              {t('home.join')}
             </button>
           </form>
         </div>
 
         <Link className="table-link" to="/table">
-          Use this device as a table screen →
+          {t('auth.tableLink')}
         </Link>
       </main>
     </div>
@@ -205,6 +213,7 @@ function Campaigns({ user }: { user: User }) {
 
 export function Home() {
   const { user } = useAuth();
+  const { t } = useI18n();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const next = params.get('next');
@@ -213,6 +222,6 @@ export function Home() {
     if (user && next?.startsWith('/')) navigate(next, { replace: true });
   }, [user, next, navigate]);
 
-  if (user === undefined) return <div className="page-loading">Loading…</div>;
+  if (user === undefined) return <div className="page-loading">{t('common.loading')}</div>;
   return user ? <Campaigns user={user} /> : <AuthForm />;
 }

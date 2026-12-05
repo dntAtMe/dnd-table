@@ -1,4 +1,5 @@
 import { KIND_LABELS, type EntryKind } from '@dnd/rules';
+import { useI18n } from '../../lib/i18n';
 
 /** Colour family per kind, for badges in search results. */
 const KIND_GROUP: Record<EntryKind, 'page' | 'rules' | 'magic' | 'creature' | 'item' | 'character'> = {
@@ -41,9 +42,10 @@ export const KIND_SHORT: Record<EntryKind, string> = {
 };
 
 export function KindBadge({ kind }: { kind: EntryKind }) {
+  const { dnd } = useI18n();
   return (
-    <span className={`kind-badge kind-badge--${KIND_GROUP[kind]}`} title={KIND_LABELS[kind]}>
-      {KIND_SHORT[kind]}
+    <span className={`kind-badge kind-badge--${KIND_GROUP[kind]}`} title={dnd.entryKind(kind)}>
+      {dnd.entryKindShort(kind)}
     </span>
   );
 }
